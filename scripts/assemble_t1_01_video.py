@@ -1,5 +1,5 @@
 """Assemble Production T1-01 Videos (Clean & Hardsubbed) with 0.5s Slide Transitions
-Reads from Content Root (D:/CourseContent/build/t1-01-why-aerodynamics),
+Reads from Content Root (build/t1-01-why-aerodynamics),
 generates two pristine 1080P 30fps H.264 MP4 videos:
   1. t1-01-why-aerodynamics-clean.mp4 (Pure video + 320k audio, zero subtitles)
   2. t1-01-why-aerodynamics.mp4       (Refined low-margin hardsubbed version with 30fps dynamic subtitles)
@@ -13,7 +13,6 @@ Key Upgrades:
 """
 from __future__ import annotations
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -21,7 +20,9 @@ import time
 from pathlib import Path
 from PIL import Image
 
-CONTENT_ROOT = Path(r"D:\CourseContent")
+from resolve_paths import get_content_root
+
+CONTENT_ROOT = get_content_root()
 LESSON_SLUG = sys.argv[1] if len(sys.argv) > 1 else "t1-01-why-aerodynamics"
 BUILD_DIR = CONTENT_ROOT / "build" / LESSON_SLUG
 DELIVER_DIR = CONTENT_ROOT / "deliver" / LESSON_SLUG
@@ -29,7 +30,9 @@ DELIVER_DIR.mkdir(parents=True, exist_ok=True)
 
 META_PATH = BUILD_DIR / "audio" / "timeline_metadata.json"
 AUDIO_PATH = BUILD_DIR / "audio" / "narration_full.wav"
-ASS_PATH = DELIVER_DIR / f"{LESSON_SLUG}.ass"
+ASS_PATH = BUILD_DIR / "subtitles" / f"{LESSON_SLUG}.ass"
+if not ASS_PATH.exists():
+    ASS_PATH = DELIVER_DIR / f"{LESSON_SLUG}.ass"
 FINAL_DIR = BUILD_DIR / "final"
 TRANS_DIR = BUILD_DIR / "transitions"
 FINAL_DIR.mkdir(parents=True, exist_ok=True)
@@ -138,9 +141,9 @@ def assemble_both():
     # -------------------------------------------------------------
     # 3. CLEAN VERSION CHECK / RENDER
     # -------------------------------------------------------------
-    clean_final = FINAL_DIR / CLEAN_MP4.name
-    if not CLEAN_MP4.exists() or (CLEAN_MP4.stat().st_size < 1000):
-        print("\n[Step 3] Rendering Clean Version (t1-01-why-aerodynamics-clean.mp4)...")
+    clean_final = FINAL_DIR / f"{LESSON_SLUG}-clean.mp4"
+    if not clean_final.exists() or (clean_final.stat().st_size < 1000):
+        print(f"\n[Step 3] Rendering Clean Version ({clean_final.name})...")
         t0 = time.time()
         cmd_clean = [
             "ffmpeg", "-y",
@@ -156,11 +159,16 @@ def assemble_both():
         if res_clean.returncode != 0:
             print(f"[Error rendering clean video] {res_clean.stderr}")
             sys.exit(1)
-        shutil.copy2(clean_final, CLEAN_MP4)
         print(f"  • Clean MP4 completed in {time.time() - t0:.1f}s")
     else:
-        print(f"\n[Step 3] Clean Version already exists: {CLEAN_MP4.name} ({CLEAN_MP4.stat().st_size / (1024*1024):.2f} MB)")
-    
+        print(f"\n[Step 3] Clean Version already exists: {clean_final.name} ({clean_final.stat().st_size / (1024*1024):.2f} MB)")
+
+    if not CLEAN_MP4.is_file() or clean_final.stat().st_mtime_ns > CLEAN_MP4.stat().st_mtime_ns:
+        try:
+            shutil.copy2(clean_final, CLEAN_MP4)
+        except OSError as error:
+            print(f"  [NOTE] Clean video saved in {clean_final}; delivery copy skipped ({error})")
+
     # -------------------------------------------------------------
     # 4. RENDER HARDSUBBED VERSION (TO BUILD_SUBBED FIRST)
     # -------------------------------------------------------------
@@ -202,11 +210,14 @@ def assemble_both():
             
     if not delivered_successfully:
         # Save alternative deliver file so user can review immediately
-        fallback_file = DELIVER_DIR / f"{LESSON_SLUG}-fixed.mp4"
-        shutil.copy2(BUILD_SUBBED, fallback_file)
-        print(f"\n  [NOTE] {SUBBED_MP4.name} was locked by an active player.")
-        print(f"  ✓ Saved to: {fallback_file}")
-        print(f"  (Close your player to allow auto-replacing the default filename)")
+        try:
+            fallback_file = DELIVER_DIR / f"{LESSON_SLUG}-fixed.mp4"
+            shutil.copy2(BUILD_SUBBED, fallback_file)
+            print(f"\n  [NOTE] {SUBBED_MP4.name} was locked by an active player.")
+            print(f"  ✓ Saved to: {fallback_file}")
+            print(f"  (Close your player to allow auto-replacing the default filename)")
+        except Exception as e:
+            print(f"\n  [NOTE] Deliver directory copy skipped ({e}); video rendered to: {BUILD_SUBBED}")
         
     # -------------------------------------------------------------
     # 5. VERIFY SUBTITLE ASSETS IN DELIVERY DIRECTORY

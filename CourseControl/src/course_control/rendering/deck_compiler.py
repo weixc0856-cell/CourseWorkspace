@@ -75,8 +75,12 @@ SYSTEM_STACK = "Inter, Helvetica, Arial, sans-serif"
 # freeze these are driven from the COURSE_MAP canonical episode titles.
 DISPLAY_TITLE = {
     "t1-01-why-aerodynamics": "Why a car is fundamentally a bluff-body flow problem",
+    "t1-02-drag-and-power-cube": "Drag coefficient c_D and the cubic power law: the economic ledger of automotive aerodynamics",
 }
-HERO_KICKER = "T1-01 · The Bluff-Body Paradigm"
+HERO_KICKERS = {
+    "t1-01-why-aerodynamics": "T1-01 · The Bluff-Body Paradigm",
+    "t1-02-drag-and-power-cube": "T1-02 · Drag Coefficient & Power Cube",
+}
 
 # No fixed percentage breakdown: Hucho 5th ed. §4.3.1 (p.244) states the
 # friction share itself depends on whether radiator drag is booked as
@@ -406,10 +410,12 @@ def _display_bullets(page: SlidePage, idx: int, slug: str | None) -> list[str]:
 VERIFIED_BOOK_SOURCE = {
     ("t1-01-why-aerodynamics", 2): "Source · Aerodynamics of Road Vehicles, Fig. 1.4a, p. 5 · Photo: Daimler AG",
     ("t1-01-why-aerodynamics", 3): "Source · Aerodynamics of Road Vehicles, Fig. 1.4a–b, p. 5 · Photo: Daimler AG",
+    ("t1-02-drag-and-power-cube", 4): "Source · Aerodynamics of Road Vehicles, Fig. 1.7, p. 10",
 }
 VERIFIED_BOOK_FULL = {
     ("t1-01-why-aerodynamics", 2): "Source · Aerodynamics of Road Vehicles, 5th ed., Fig. 1.4a, p. 5 · Photo: Daimler AG",
     ("t1-01-why-aerodynamics", 3): "Source · Aerodynamics of Road Vehicles, 5th ed., Fig. 1.4a–b, p. 5 · Photo/figure: Daimler AG",
+    ("t1-02-drag-and-power-cube", 4): "Source · Aerodynamics of Road Vehicles, 5th ed., Fig. 1.7, p. 10 (printed page 10 = PDF page 31)",
 }
 
 
@@ -651,7 +657,7 @@ def compile_deck(paths: LessonPaths, font: str = "inter", out_dir: Path | None =
     for idx, (seq, page) in enumerate(zip(plan.sequences, pages), start=1):
         archetype = "hero" if idx == 1 else choose_archetype(seq)
         display_page = replace(page, bullets=_display_bullets(page, idx, slug))
-        if idx in P0_LAYOUTS:
+        if slug == "t1-01-why-aerodynamics" and idx in P0_LAYOUTS:
             body = P0_LAYOUTS[idx](seq, display_page, slug, lesson_dir, pages)
         else:
             body = _RENDERERS[archetype](seq, display_page, slug, lesson_dir)
@@ -659,7 +665,8 @@ def compile_deck(paths: LessonPaths, font: str = "inter", out_dir: Path | None =
             if obj not in assets_used:
                 assets_used.append(obj)
         headline = DISPLAY_TITLE.get(slug, page.heading) if idx == 1 else (page.heading or seq.title)
-        kicker = HERO_KICKER if idx == 1 else f"{idx:02d} / {total:02d} · {_esc(seq.title)}"
+        hero_kicker = HERO_KICKERS.get(slug, f"{slug.upper()} · Introduction")
+        kicker = _esc(hero_kicker) if idx == 1 else f"{idx:02d} / {total:02d} · {_esc(seq.title)}"
         section = (
             f'<section class="slide--{archetype}">'
             f'<div class="kicker">{kicker}</div>'

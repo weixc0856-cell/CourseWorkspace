@@ -71,7 +71,7 @@
       - 生产与构建过程物：`build/<slug>/`（临时排查切片写进 `build/<slug>/tmp/`）
       - 终版双版本成片与外挂字幕：`deliver/<slug>/`
     - **路径解析**：平台 CLI 用 `course-control content-root` 查询内容根，仓库工具脚本用 `scripts/resolve_paths.py`。新脚本应读取相同的内容根配置，产物路径按上面的目录约定。
-    - **历史课时入口（原位保留）**：`scripts/build_lesson.ps1` 串联了为早期样片写的 `scripts/build_refined_subtitles.py` 和 `scripts/assemble_t1_01_video.py`。这套入口面向 T1-01 样片，字幕脚本另外处理 T0-00。后续课时使用本集讲稿、字幕和制作配置。
+    - **历史课时入口（原位保留）**：`scripts/build_lesson.ps1` 串联了为早期样片写的 `scripts/build_refined_subtitles.py` 和 `scripts/assemble_t1_01_video.py`。这套入口面向 T1-01 样片，字幕脚本另外处理 T0-00。后续课时使用本集讲稿、字幕和制作配置。 T0-00 的手工字幕断句保存在本地配置 `config/t0-00-subtitle-pairs.yaml`，无该配置时使用本集时间轴里的字幕。
 
 ---
 
