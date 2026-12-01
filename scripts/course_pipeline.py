@@ -38,6 +38,9 @@ from scripts.resolve_paths import (
 from scripts.sync_episode_cards import sync_cards
 
 
+PROTECTED_BUILD_DIRS = ("south-sea-bubble-8act", "tulip-mania", "mississippi-bubble")
+
+
 def cmd_status(args: argparse.Namespace) -> None:
     workspace = get_workspace_root()
     content_root = get_content_root(workspace)
@@ -160,21 +163,32 @@ def cmd_sync(args: argparse.Namespace) -> None:
 
 
 def cmd_clean_build(args: argparse.Namespace) -> None:
-    content_root = get_content_root()
-    build_dir = content_root / "build"
-    if not build_dir.exists():
+    content_root = get_content_root().resolve()
+    build_dir = (content_root / "build").resolve()
+    if not build_dir.is_dir():
         print(f"build directory does not exist at {build_dir}")
         return
+    if build_dir == content_root or not build_dir.is_relative_to(content_root):
+        raise SystemExit(f"Refusing to clean build directory outside content root: {build_dir}")
 
     print(f"Cleaning intermediate build cache at {build_dir}...")
+    protected_roots = tuple((build_dir / slug).resolve() for slug in PROTECTED_BUILD_DIRS)
     # Clean engine caches and logs while keeping directory skeleton
-    targets = ["_engine-cache", "_logs", "_shared/tmp"]
-    for t in targets:
-        target_path = build_dir / t
-        if target_path.exists():
-            print(f"  Removing: {target_path}")
-            shutil.rmtree(target_path, ignore_errors=True)
-            target_path.mkdir(parents=True, exist_ok=True)
+    for relative in ("_engine-cache", "_logs", "_shared/tmp"):
+        target_path = build_dir / relative
+        if not target_path.exists():
+            continue
+        resolved = target_path.resolve()
+        # Compare resolved paths so a cache junction cannot lead into a film's source files.
+        if any(resolved.is_relative_to(root) or root.is_relative_to(resolved) for root in protected_roots):
+            print(f"  Keeping protected source: {target_path} -> {resolved}")
+            continue
+        if resolved != target_path or not resolved.is_relative_to(build_dir):
+            print(f"  Skipping redirected cache: {target_path} -> {resolved}")
+            continue
+        print(f"  Removing: {resolved}")
+        shutil.rmtree(resolved, ignore_errors=True)
+        resolved.mkdir(parents=True, exist_ok=True)
     print("Build cleanup completed successfully. (deliver/ and source files are untouched).")
 
 
