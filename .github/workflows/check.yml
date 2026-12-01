@@ -33,7 +33,6 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: |
-            CourseSlides/package-lock.json
             MotionStudio/package-lock.json
             RemotionStudio/package-lock.json
 
@@ -60,7 +59,6 @@ jobs:
       - name: Node dependencies
         shell: pwsh
         run: |
-          Push-Location CourseSlides; npm ci; Pop-Location
           Push-Location MotionStudio; npm ci; Pop-Location
           Push-Location RemotionStudio; npm ci; Pop-Location
 
@@ -90,6 +88,6 @@ jobs:
           path: build/ci-console-*.log
           if-no-files-found: ignore
 
-      - name: Run check.ps1
-        shell: powershell
-        run: .\scripts\check.ps1 -CleanClone -SkipUnitTests
+      - name: Check documentation
+        shell: pwsh
+        run: uv run --locked --project CourseControl python scripts/check_docs.py

@@ -15,7 +15,7 @@ task.json
    │
    ├─ course-control scene-run         校验 + PowerShell 包装 + Blender 执行 + 验收 + manifest
    │
-   └─ scripts/blender-render.ps1       底层入口（超时、日志、输出路径约束）
+   └─ rendering/blender_runner.py      依赖旧的 PowerShell 包装器（当前仓库缺失）
           │
           ▼
       Blender 5.2 --background --python render_shot.py
@@ -31,7 +31,7 @@ task.json
           └─ scene_system.rendering       渲染配置与输出
 ```
 
-`render_shot.py` 根据 `schema_version` 分派：`1` 走旧的单场景脚本，`2` 走 `scene_system` 执行器。旧任务不受影响。
+`render_shot.py` 根据 `schema_version` 分派：`1` 走旧的单场景脚本，`2` 走 `scene_system` 执行器。两版任务的课程渲染入口仍依赖旧的 PowerShell 包装器。
 
 ## 2. 顶层字段
 
@@ -442,15 +442,11 @@ OUTPUT
 uv run --project CourseControl course-control scene-validate `
   --task BlenderStudio/tasks/scene-system/demo-scene.json
 
-# 完整执行：校验 → Blender → 输出检查 → 场景验收 → manifest
-uv run --project CourseControl course-control scene-run `
-  --task BlenderStudio/tasks/scene-system/demo-scene.json
-
 # 导出/更新 JSON Schema
 uv run --project CourseControl course-control scene-schema
 ```
 
-`scene-run` 写入：
+包装器齐备时，`scene-run` 的产物布局为：
 
 ```text
 build/<lesson>/

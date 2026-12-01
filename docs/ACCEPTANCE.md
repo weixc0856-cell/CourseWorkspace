@@ -121,7 +121,7 @@ FR-42。用试点课程的两份临时副本（正常 / 故意写坏）验证，
 | --- | --- |
 | CourseControl 单测 | 605 通过 / 7 跳过 |
 | KnowledgeStudio 单测 | 38 通过（新增 11 条概念层用例） |
-| `scripts/check.ps1` | `check ok` |
+| 当时的 Windows 回归脚本 | `check ok` |
 | `project-show --lesson <slug>` | 内容根 15 门存量课全部合成 `synthesized: true` |
 | `artifact-index --lesson aging-evolution` | 索引 120 个产物 |
 | `quality-diagnose --lesson aging-evolution` | 0 缺陷 |
@@ -152,14 +152,15 @@ FR-42。用试点课程的两份临时副本（正常 / 故意写坏）验证，
 
 ---
 
-## 1. 一键回归
+## 1. 开发回归
+
+[Windows CI](../.github/workflows/check.yml) 运行六套 Python 单测和文档检查。单独检查文档可运行：
 
 ```powershell
-.\scripts\check.ps1
-# 期望：六套单测（含 KnowledgeStudio）+ Remotion 类型检查 + 课程契约（本地有课程时 6 个，干净克隆时 4 个夹具）+ 20 个场景契约，最后打印 check ok，exit 0
+uv run --locked --project CourseControl python scripts/check_docs.py
 ```
 
-最近一次执行（2026-11-10）：**`check ok`，exit 0**。
+旧版全链回归记录（2026-11-10）：**`check ok`，exit 0**。
 
 | 套件 | 命令 | 用例数 | 结果 |
 | --- | --- | --- | --- |
@@ -228,11 +229,10 @@ uv run --project CourseControl course-control e65-adapt --workspace . --manifest
 ## 3. 三维场景 IR v2
 
 ```powershell
-.\scripts\check-scene-system.ps1          # 契约：9 合法 + 11 非法
-.\scripts\check-scene-system.ps1 -Render  # 追加 8 次真实 Blender 渲染
+uv run --project CourseControl course-control scene-validate --task BlenderStudio/tasks/scene-system/demo-scene.json
 ```
 
-最近一次带渲染执行：**`scene system check ok`，exit 0**。
+当前 `scene-run` 仍依赖已移除的 Blender PowerShell 包装器。历史批量渲染记录：**`scene system check ok`，exit 0**。
 
 | 任务 | 结果 |
 | --- | --- |
@@ -253,10 +253,7 @@ uv run --project CourseControl course-control e65-adapt --workspace . --manifest
 
 ## 3.1 代码/终端会话（E1/V1）
 
-```powershell
-.\scripts\check-session.ps1            # 构建镜像 + 无录屏执行 + V-23
-.\scripts\check-session.ps1 -Record    # 追加 mintty + gdigrab 录制 + V-24
-```
+历史回归覆盖镜像构建、无录屏执行与 mintty 窗口录制。
 
 | 项 | 证据 |
 | --- | --- |
@@ -271,10 +268,7 @@ uv run --project CourseControl course-control e65-adapt --workspace . --manifest
 
 ### 3.1.1 VS Code 会话（E2）
 
-```powershell
-.\scripts\check-vscode-session.ps1            # 真实 VS Code + shell integration
-.\scripts\check-vscode-session.ps1 -Record    # 追加 PrintWindow 录制
-```
+历史回归使用真实 VS Code、shell integration 和 PrintWindow。
 
 - 扩展：`CourseDemo/`（plain JS，无第三方依赖）。
 - 执行：`executeCommand` + 立即 `read()` + `onDidEndTerminalShellExecution` 的 `exitCode`；`undefined` 判失败。
@@ -282,10 +276,6 @@ uv run --project CourseControl course-control e65-adapt --workspace . --manifest
 - 证据：`build/lesson-smoke/code/vscode_001/{result.json,vscode-result.json,validation.json,session.mp4}`；V-23/V-24 pass。
 
 ### 3.1.2 Python 工具链（E3）
-
-```powershell
-.\scripts\check-python-session.ps1
-```
 
 - 场景：`uv venv` → 本地 wheel 安装 → 导入；随后在 `network: none` 的第二容器中做离线验证。
 - 证据：`build/lesson-smoke/code/python_001/{result.json,offline-result.json,validation.json}`；V-23/V-25 pass。
@@ -350,11 +340,6 @@ python ManimSandbox/05-multi-head/assemble.py
 
 ### 3.1.4 Rust 镜头（E4）
 
-```powershell
-.\scripts\check-rust-session.ps1
-.\scripts\check-rust-session.ps1 -Record
-```
-
 - 环境：**host VS Code + Git Bash**（Rust 1.97）。Docker Hub 的 Rust 镜像拉取被本机 TLS 阻断，未伪装成容器验证。
 - 场景：`cargo --version` + `cargo run --quiet`。
 - 证据：`build/lesson-smoke/code/rust_001/{result.json,validation.json,session.mp4}`；V-23/V-24 pass；抽帧可见 `hello from rust`。
@@ -401,8 +386,8 @@ Motion Canvas 已从人工节点改为自动节点；真实课程本轮没有重
 | DeepSeek 模型策略 | `test_remote.py`、`test_remote_routing.py`、`test_model_policy.py` | flash 接受；pro 在 ai_runtime / ModelingStudio / ContentQA 配置层均被拒绝 |
 | 环境变量优先 | `test_env.py`、`test_remote.py::EnvironmentOverrideTest`、`test_env_overrides.py` | `.env` 自动加载；shell env 优先；通用 `REMOTE_*` 与 DeepSeek `DEEPSEEK_*` 覆盖本地 YAML；env 设 pro 仍被拒绝 |
 | 密钥隔离 | 系统环境变量 `DeepSeek-API` | key 不写入 `.env`/YAML/日志/跟踪文件；跟踪文件只含不含 key 的 `.env.example` |
-| 路径卫生 | `scripts/check-paths.ps1` | `path check ok`；跟踪文件中无本机盘符/用户目录绝对路径 |
-| 内容分离 | `course-control separation`、`check.ps1` 的 `content separation` 门 | 仓库内无课程媒体、无渲染输出目录；检测不读 `.gitignore`；违规退出码 1 |
+| 路径卫生 | `python scripts/check_paths.py` | `path check ok`；跟踪文件中无本机盘符/用户目录绝对路径 |
+| 内容分离 | `course-control separation` | 仓库内无课程媒体、无渲染输出目录；检测不读 `.gitignore`；违规退出码 1 |
 | 帧审计 | `RemotionStudio/scripts/frame-audit.mjs` | 安全区/截断/对比度/字幕压证据；自测注入必须报红；失败带 frame + 选择器 + 证据 PNG |
 | 真实课程无配置 | `content-qa review --lesson <slug>` | **blocked，exit 3**；报告写入 `build/<slug>/review/review.json` |
 
@@ -450,7 +435,7 @@ Motion Canvas 已从人工节点改为自动节点；真实课程本轮没有重
 | 计划 | `course-control brand-plan --lesson <slug>` | `formal_course` → intro 3.0 s（90 帧）+ outro 12 s（360 帧），合计 15.0 s；`news` 无 intro；`short` 只允许签名 |
 | 片段渲染 | `course-control brand-render --lesson <slug>` | `BrandCourseIntro` / `BrandCourseOutro` 真实渲染通过；缓存键命中时不重复渲染 |
 | 拼接 | `course-control brand-render --lesson <slug> --stitch` | 292.367 s 母版 + 15.0 s → 307.367 s，`mode=copy`（MPEG-TS 重封装 + 显式 duration）；`video_timing`：9221/9221 帧、最小间距 0.012 s、clustered 1、pass；`audio_alignment`：expected 3.0 / actual 3.107 / delta 0.107 / pass |
-| 类型检查 | `RemotionStudio/node_modules/.bin/tsc --noEmit` | 通过；已加入 `check.ps1` |
+| 类型检查 | `RemotionStudio/node_modules/.bin/tsc --noEmit` | 历史验收通过 |
 | 视觉审查 | 抽帧：`build/brand-review/final-intro.png`、`final-outro.png`、`final-handoff.png`、`first12-final.png`、`outro-centered.png` | 修复记录：片头空白尾帧、片尾米色色块、标题换行压字、W 基线错位、元数据堆砌、MP4 直拼导致 PTS 塌缩（前 20 s 快闪）；最终为全英文、3.0 s 硬切、CTA-only 片尾、TS 重封装线性拼接 |
 | 片尾主轴 | `npx remotion still src/index.ts BrandCourseOutro build/x.png --frame=150` → `scripts/brand-centers.py <png>` | 5 个内容带 `center_x` 959.5/959.5/959.5/959.0/959.0，|Δ| ≤ 1 px；exit 0 |
 
@@ -472,10 +457,10 @@ Motion Canvas 已从人工节点改为自动节点；真实课程本轮没有重
 
 ## 7. 复现顺序建议
 
-1. `.\scripts\check.ps1`
-2. `.\scripts\check-scene-system.ps1 -Render`
-3. `.\scripts\build-lesson.ps1 -Lesson lesson-smoke -LessonDir CourseControl/tests/fixtures`
-4. `.\scripts\build-lesson.ps1 -Lesson <slug>`（预期 `incomplete`）
+1. 执行本页 §1 的文档检查与相关单测。
+2. 按 §3 校验或独立渲染 IR v2 场景。
+3. 执行 `course-control validate --lesson lesson-authoring --lesson-dir CourseControl/tests/fixtures`。
+4. 核对本集输入后按需执行 `course-control deck-compile --lesson <slug>` 和 `course-control build --lesson <slug> --capture-only`，记录实际结果。
 5. `uv run --project ContentQA content-qa review --lesson <slug>`（预期 `blocked`，exit 3）
 
 ---

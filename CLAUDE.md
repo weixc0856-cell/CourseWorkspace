@@ -70,13 +70,17 @@
       - 运行期状态数据库：`runtime/state/aerodynamics_pipeline.db`
       - 生产与构建过程物：`build/<slug>/`（临时排查切片写进 `build/<slug>/tmp/`）
       - 终版双版本成片与外挂字幕：`deliver/<slug>/`
-    - **路径单源解析**：统一通过 `scripts/resolve_paths.py` 动态定位，严禁硬编码代码仓内部相对路径来写媒体文件。
-    - **PowerShell 入口收敛**：所有历史遗留与冲突的 `.ps1` 流程归档于 `scripts/archive/legacy_ps1/`，生产唯一规范入口为 `scripts/build_lesson.ps1 -Lesson <slug>`。提交前必须 `python scripts/course_pipeline.py status` 验证通过。
+    - **路径解析**：平台 CLI 用 `course-control content-root` 查询内容根，仓库工具脚本用 `scripts/resolve_paths.py`。新脚本应读取相同的内容根配置，产物路径按上面的目录约定。
+    - **历史课时入口（原位保留）**：`scripts/build_lesson.ps1` 串联了为早期样片写的 `scripts/build_refined_subtitles.py` 和 `scripts/assemble_t1_01_video.py`。这套入口面向 T1-01 样片，字幕脚本另外处理 T0-00。后续课时使用本集讲稿、字幕和制作配置。
 
 ---
 
 ## 2. 操作事实（本机）
 
+- **空气动力学后续课时**从内容根 `lessons/<slug>/` 读取本集 `lesson.yaml`、`slides.md` 和讲稿。
+  - T1-02 至 T1-04 的分集脚本位于 `build/<slug>/tmp/scripts/`。T1-02 有 `synth_t1_02_voxcpm.py`、`refine_t1_02_subtitles.py`、`assemble_t1_02_video.py`。T1-03 有 `build_t1_03_production.py`、`refine_t1_03_subtitles.py`。T1-04 有 `generate_t1_04_narration.py`、`refine_t1_04_subtitles.py`。
+  - T1-05 和 T2-01 留有 CourseControl 截图链生成的 `slides/capture-manifest.json`。课件编译用 `deck-compile`，随后用 `build --capture-only` 调用 RemotionStudio 的 `capture-slides.mjs` 截取已编译课件。编译与截图命令见下方。
+  - 配音、字幕和合成以各集现存脚本、`build/<slug>/` 的时间线及 `deliver/<slug>/` 的交付件为准。
 - **端口**：8080 本地模型（唯一）、8081 课件预览、3000 Remotion、5173 Motion Canvas、50000 VoxCPM2、8188 ComfyUI。8082 不存在。
 - **环境**：Python 3.12 + uv；Node 24 + npm；Blender 5.2；FFmpeg 8。
 - **配置**（均不入库）：`config/tools.yaml`、`config/local-paths.yaml`（`content_root` / `docling_root` / TTS）、`config/model-routing.yaml`。
@@ -85,8 +89,8 @@
   ```powershell
   python scripts/course_pipeline.py status                   # 双根隔离、Junction与课程对齐自检
   python scripts/course_pipeline.py sync                     # COURSE_MAP与episodes卡片毫秒级对齐
-  python scripts/course_pipeline.py clean-build              # 安全清空build中间缓存(保留deliver)
-  .\scripts\check.ps1                                        # 全量回归（必须打印 check ok）
+  python scripts/course_pipeline.py clean-build              # 清理 build 的 _engine-cache、_logs、_shared/tmp
+  uv run --locked --project CourseControl python scripts/check_docs.py  # 文档与 CLI 引用检查
   course-control validate --lesson <slug>                     # 课程校验
   course-control validate --lesson <slug> --scope spec        # S0：只查 episode.spec + rubric
   course-control preflight --lesson <slug>                    # 开工前置
@@ -111,7 +115,8 @@
   course-control short-validate --path <json>               # 短视频 JSON 分镜校验
   course-control theme-check --workspace .                  # 跨引擎品牌令牌一致性
   course-control token-frames-check --a <png> --b <png> --layout <json> --tokens <json>  # Remotion/Manim 色板帧逐点比对（含期望色/几何）
-  scripts/build-lesson.ps1 -Lesson <slug>                     # 完整构建
+  course-control deck-compile --lesson <slug>                # 生成 build/<slug>/deck/index.html
+  course-control build --lesson <slug> --capture-only          # 截取已编译课件，生成截图清单
   scripts/check_segment_assets.py --lesson-dir <dir>          # 绑定扫描（缺参/复用图/禁令词）
   scripts/fetch_book_figures.py --source-id <id> --figure <n> # 从 Docling 取原书图
   node RemotionStudio/scripts/frame-audit.mjs                 # 帧审计（正向断言）

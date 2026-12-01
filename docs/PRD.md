@@ -98,7 +98,7 @@ ProjectSpec
 | --- | --- | --- | --- |
 | `<内容根>/lessons/` | 核心 | 是 | 唯一内容入口 |
 | `CourseControl/` | 核心 | 是 | 唯一课程调度与验收入口 |
-| `CourseSlides/` | 核心 | 是 | Reveal 预览与截图源 |
+| CourseControl 课件编译器 | 核心 | 是 | 编译课件，交给 RemotionStudio 截图 |
 | `RemotionStudio/` | 核心 | 是 | 截图、staging、最终合成 |
 | `MotionStudio/` | 核心 | 是（自动） | 结构动画；Renderer + 帧接收器无头导出（D-054） |
 | `BlenderStudio/` | 核心（三维能力） | 是（可选引擎） | IR v2 场景系统 + 课程渲染任务 |
@@ -148,7 +148,7 @@ ProjectSpec
 
 **目标**：把 `slides.md` 渲染为逐页 PNG 与 manifest。
 
-- 服务：`live-server` 监听 `8081`，复用已在运行且可访问的实例。
+- 服务：CourseControl 截图使用 `8081`，复用可访问的实例或启动临时服务。截图页面来自 `deck-compile` 生成的课件。
 - 采集：Playwright（Chrome/Edge），视口 1920×1080，隐藏控件，等待字体与图片。
 - 产物：`build/<slug>/slides/slide-###.png` + `capture-manifest.json`。
 - 页数必须与讲师手册块数一致，否则 `collect` 失败。
@@ -165,7 +165,7 @@ ProjectSpec
   - 已有的合法人工导出文件可复用；但不再是默认路径，也不再需要 `allow_manual_animation_export`。
   - 禁止用截图拼帧或伪造文件冒充导出。
 - **Manim**：`uv run manim render --media_dir build/<slug>/tmp/manim-media`，复制成片到 `animation/`。
-- **Blender（课程任务，Schema v1）**：由 `scripts/blender-render.ps1` 调用 Blender，产物路径必须位于 `build/<lesson>/blender/`。
+- **Blender（课程任务，Schema v1）**：课程渲染入口仍依赖已移除的 PowerShell 包装器。输出遵循 `build/<lesson>/blender/` 目录约束。
 
 **验收**：`attention-flow` 连续 3 次无头渲染哈希一致；注入第 30 帧失败时不产生 MP4；`lesson-manual` 走自动导出 PASS；Manim 适配器有可复现命令。
 
@@ -175,7 +175,7 @@ ProjectSpec
 
 - 顶层：`schema_version: 2`、`task_id`、`lesson`、`scene`、`collections`、`world`、`materials`、`objects`、`cameras`、`lights`、`animations`、`base_blend`、`render`。
 - 双端校验：外部 Pydantic（`course_control.blender_scene`）与 Blender 内置 `scene_system/task_schema.py` 必须对同一任务给出一致结论。
-- 执行：`course-control scene-run` → 校验 → Blender → 输出检查 → 场景验收 → manifest。
+- 执行设计：`course-control scene-run` → 校验 → Blender → 输出检查 → 场景验收 → manifest。当前渲染入口依赖已移除的 PowerShell 包装器。
 - 验收项：退出码、PNG 分辨率/大小/黑帧、MP4 编码/分辨率/时长、场景问题、活动相机、对象数、GN 修改器数、F-Curve 数。
 - 路径约束：输出与 `.blend` 必须位于 `build/<lesson>/blender/`，禁止绝对路径、反斜杠、`..`。
 
@@ -280,7 +280,7 @@ ProjectSpec
 
 ### FR-14 一键回归与环境自检
 
-`scripts/check.ps1` 必须在 PowerShell 5.1 下可重复执行并打印 `check ok`，覆盖：
+原回归方案的覆盖要求保留如下。当前 [Windows CI](../.github/workflows/check.yml) 执行六套单测与文档检查，完整渲染需要单独验证。
 
 1. 工具链探测；
 2. CourseControl / ModelingStudio / shared / ContentQA 单测；
@@ -288,7 +288,7 @@ ProjectSpec
 4. IR v2 契约校验（不渲染）；
 5. 无网络依赖。
 
-**验收**：在干净 shell 中 exit 0 且输出 `check ok`。
+**验收**：记录实际运行的命令、退出码和覆盖范围。
 
 ### FR-15 输入摄取与来源摘要（R1）
 
@@ -477,7 +477,7 @@ capture_slides → render:* → collect → compose → verify → package
 
 本期 v1 完成需同时满足：
 
-1. `scripts/check.ps1` 在 PowerShell 5.1 下 exit 0 并打印 `check ok`。
+1. 平台 CI 通过，并给出未覆盖的渲染项的独立证据。
 2. 全部单测真实通过，数量与 `docs/ACCEPTANCE.md` 一致。
 3. 6 个课程/夹具 validate 通过；11 个 IR v2 夹具结论正确。
 4. 夹具 `lesson-smoke` 全链路 `verdict=pass`（真实 Blender + Remotion）。

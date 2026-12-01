@@ -14,7 +14,7 @@
 ## 边界
 
 - 临时产物只写 `build/<slug>/`，最终交付只写 `deliver/<slug>/`；各工程的 `.venv` / `node_modules` 只作缓存。
-- 不修改课程正文、`CourseSlides/`、`MotionStudio/`、`ManimSandbox/`、`BlenderStudio/` 的源码。
+- 不修改课程正文、`MotionStudio/`、`ManimSandbox/`、`BlenderStudio/` 的源码。
 - 课程文本/审查经 `shared/ai_runtime` 显式调用 Claude Code 或配置的后端；不自动发布，不自动提交 Git。
 - 课程 YAML 由本层解析；Blender 只接收 JSON 任务。
 
@@ -79,10 +79,6 @@ uv run course-control schemas --output ../shared/schemas
 uv run course-control scene-validate `
   --task ../BlenderStudio/tasks/scene-system/demo-scene.json --workspace ..
 
-# Blender 场景任务 IR v2：校验 + 执行 + 验收 + manifest
-uv run course-control scene-run `
-  --task ../BlenderStudio/tasks/scene-system/demo-scene.json --workspace ..
-
 # 只导出场景任务 Schema
 uv run course-control scene-schema
 ```
@@ -90,7 +86,7 @@ uv run course-control scene-schema
 工作区级入口：
 
 ```powershell
-.\scripts\build-lesson.ps1 -Lesson lesson-smoke -LessonDir CourseControl/tests/fixtures
+uv run --project CourseControl course-control validate --lesson lesson-authoring --lesson-dir CourseControl/tests/fixtures
 ```
 
 ## 阶段
@@ -135,9 +131,9 @@ uv run course-control scene-schema
 | --- | --- |
 | `scene-validate` | 用 Pydantic 校验 `schema_version: 2` 任务，不启动 Blender |
 | `scene-schema` | 导出 `shared/schemas/blender-scene-task.schema.json` |
-| `scene-run` | 校验 → `scripts/blender-render.ps1` → 输出检查 → 场景验收 → manifest |
+| `scene-run` | 现有渲染命令依赖已移除的 Blender PowerShell 包装器 |
 
-`scene-run` 的检查包括：退出码、PNG 分辨率/大小/黑帧、MP4 编码/分辨率/时长、场景问题列表、活动相机、对象数量、GN 修改器数量、F-Curve 数量。任一 `fail` 则整体 `fail`。
+包装器齐备时，`scene-run` 的检查包括：退出码、PNG 分辨率/大小/黑帧、MP4 编码/分辨率/时长、场景问题列表、活动相机、对象数量、GN 修改器数量、F-Curve 数量。任一 `fail` 则整体 `fail`。
 
 产物：
 

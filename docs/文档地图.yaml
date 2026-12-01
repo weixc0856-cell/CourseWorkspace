@@ -51,6 +51,10 @@ questions:
 - question: AI底层物理与系统工程通识短视频规范与全景蓝图是什么
   path: AI底层物理与系统工程通识-短视频生产规范与全景蓝图.md
 documents:
+- path: 课程生产最终执行宪章与交付蓝本.md
+  layer: record
+  status: record
+  answers: T1-01 样片时期的课件、字幕和双版本交付记录
 - path: AI底层物理与系统工程通识-短视频生产规范与全景蓝图.md
   layer: contract
   status: current
@@ -151,6 +155,10 @@ documents:
   layer: guide
   status: current
   answers: Color Token、语义色与禁止项
+- path: 视觉规范-亮色3B1B竖屏科普.md
+  layer: guide
+  status: current
+  answers: 亮色竖屏科普的视觉推导、音频时间轴与双语字幕
 - path: 公式排版规范.md
   layer: guide
   status: current
