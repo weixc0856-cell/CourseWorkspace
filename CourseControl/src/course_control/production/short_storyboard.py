@@ -8,6 +8,7 @@ component actually needs, not taste.
 from __future__ import annotations
 
 import json
+from math import floor
 from pathlib import Path
 from typing import Literal
 
@@ -100,20 +101,30 @@ class ShortStoryboard(StrictModel):
     captions: list[ShortCaption] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _unique_scene_ids(self):
+    def _validate_timeline(self):
         ids = [scene.id for scene in self.scenes]
         if len(ids) != len(set(ids)):
             raise ValueError("short scene ids must be unique")
+        duration = self.total_seconds
         previous = 0.0
-        for caption in self.captions:
+        for number, caption in enumerate(self.captions, start=1):
             if caption.start_s + 0.001 < previous:
                 raise ValueError("captions must be ordered and non-overlapping")
+            if caption.end_s > duration:
+                raise ValueError(
+                    f"caption {number} ends at {caption.end_s}s, past video duration {duration}s"
+                )
             previous = caption.end_s
         return self
 
     @property
+    def total_frames(self) -> int:
+        # Match Remotion's Math.round for positive durations, including half frames.
+        return sum(max(1, floor(scene.duration_s * self.fps + 0.5)) for scene in self.scenes)
+
+    @property
     def total_seconds(self) -> float:
-        return round(sum(scene.duration_s for scene in self.scenes), 3)
+        return self.total_frames / self.fps
 
 
 class ShortStoryboardError(ValueError):

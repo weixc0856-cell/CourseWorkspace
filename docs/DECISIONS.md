@@ -920,7 +920,7 @@ JPEG 中间帧代价：同一帧与 PNG 路径成片对比 PSNR 40.34 dB vs 40.5
 3. 制片清单从 `build/<slug>/delivery/` 改名到 `build/<slug>/producer/`，避免与最终交付混淆。
 4. 引擎缓存归入 `build/_engine-cache/`；Remotion 的 `public/staging` 是渲染器要求的临时镜像，构建结束清理，不作为事实源。
 5. `deliver/` 与 `build/` 一样不入库。
-6. `scripts/organize-build.ps1` 负责迁移：`package/` → `deliver/`，`delivery/` → `producer/`，可选 `-EngineCaches`；不删除任何交付。
+6. 当时的 `organize-build.ps1` 负责迁移：`package/` → `deliver/`，`delivery/` → `producer/`，可选 `-EngineCaches`；不删除任何交付。
 
 **后果**：清理 `build/` 不会删除最终交付；交付包可独立校验、归档；旧路径由迁移脚本处理。
 
@@ -1030,7 +1030,7 @@ JPEG 中间帧代价：同一帧与 PNG 路径成片对比 PSNR 40.34 dB vs 40.5
 4. **产品边界仍不生效**：PRD §1 目标、§1.2 非目标、硬约束 1 与 4 的改写（无人值守、无人工审批）继续等待所有者决策，本轮不修改。
 5. **M2 真实 P5 暂缓**：所有者明确"具体课程先跳过"，因此不选课、不重跑渲染、不宣称 P5 通过。
 
-**后果**：CourseControl 605 用例通过 / 7 跳过，KnowledgeStudio 38 通过，`scripts/check.ps1` = `check ok`。新增契约暂不被构建流水线读取；M5 修复执行器、M6 自动研究与 Mode B、A3 执行器仍未实现。执行台账见 `docs/v2/m0/EXECUTION_PLAN.md`。
+**后果**：CourseControl 605 用例通过 / 7 跳过，KnowledgeStudio 38 通过，当时的 `check.ps1` = `check ok`。新增契约暂不被构建流水线读取；M5 修复执行器、M6 自动研究与 Mode B、A3 执行器仍未实现。执行台账见 `docs/v2/m0/EXECUTION_PLAN.md`。
 
 ## D-092 PRD v2.0：双生产模式与无人值守目标
 
@@ -1170,7 +1170,7 @@ JPEG 中间帧代价：同一帧与 PNG 路径成片对比 PSNR 40.34 dB vs 40.5
 
 **落地**：`CourseControl/src/course_control/preview/`、`release/check.py`、`cli/preview.py`；`shared/schemas/project-spec.schema.json`、`storyboard.schema.json`、`shots.schema.json` 已再生成；`RemotionStudio/src/components/DesignMotion.tsx` 消费设计。实测：`02-car-aerodynamics` P0 854×480；`06-attention-sample` P0（Manim/CodeVideo）与 P1；`fengshui-wind-water` P0 480×854、P1、P2 152 s；`aging-evolution` release-check 停在人工复核（`INCOMPLETE`），符合“skip ≠ pass”。
 
-**补测（同日）**：Blender 单镜头预览在 `lesson-blender-only` 夹具上实跑（854×480 / 1.0 s）；同时修掉 `scripts/blender-render.ps1` 与 `BlenderStudio/scripts/render_common.py` 把 `build/` 相对路径解析到工作区而不是内容根的旧缺陷。
+**补测（同日）**：Blender 单镜头预览在 `lesson-blender-only` 夹具上实跑（854×480 / 1.0 s）；同时修掉当时的 Blender PowerShell 包装器与 `BlenderStudio/scripts/render_common.py` 把 `build/` 相对路径解析到工作区而不是内容根的旧缺陷。
 
 **未完成**：主题视频的 P0/P1 时间窗需要在 `project.yaml` 声明；10 分钟端到端试生产仍待真实课程；设计字段中的 `keyframes` / `continuity` 只传递、尚未被引擎逐项消费。
 

@@ -12,7 +12,6 @@
 ```text
 CourseWorkspace/
 ├── CourseControl/      控制层：校验、调度、收集、报告（Python 3.12 + uv）
-├── CourseSlides/       展示层：Reveal.js 外壳（Node）
 ├── MotionStudio/       动画层：Motion Canvas（Node，无头自动导出）
 ├── ManimSandbox/       动画层：Manim（Python，可选）
 ├── BlenderStudio/      三维层：Blender 5.2 + 场景系统 + 渲染脚本
@@ -73,7 +72,7 @@ CourseWorkspace/
 | `CourseControl/authoring` | 摄取、摘要、brief / outline / script、镜头表编译 | 不改课程正文 |
 | `CourseControl/animatic` | 480p 预览：单元解析、分段编码、拼接混音、预览报告 | 不写 `deliver/`；不做正式合成 |
 | `CourseControl/locks` | Picture / Dialogue 锁定快照、哈希比对与失效映射 | 不阻止修改、不自动重建、不产出交付物 |
-| `CourseSlides` | 加载指定课程为 Reveal 页面 | 不写 `build/` |
+| `CourseControl` 课件编译器 | 将课程源编译为课件，由 RemotionStudio 的截图脚本采集 | 写该集 `build/<slug>/deck/` 与 `slides/` |
 | `MotionStudio` | 动画场景源码 | 不做最终合成；无头导出由 `render-headless.mjs` 完成（D-054） |
 | `ManimSandbox` | 数学动画备选 | 不进入主流程 |
 | `BlenderStudio` | v1 课程渲染任务、v2 场景系统、GN 资产、场景验收 | 不读取 `lesson.yaml` |
@@ -122,10 +121,10 @@ CourseControl 内部按"这件事对谁负责"划分为 8 个上下文（content
 course-control build
   ├─ LessonPaths.load(lesson.yaml, storyboard.yaml)
   ├─ validate()                        # V-01..V-09
-  ├─ adapters.slides.capture_slides()  # live-server 8081 + playwright
+  ├─ adapters.slides.capture_slides()  # 8081 截图服务 + Playwright
   ├─ adapters.motion_canvas.run()      # 无头渲染 + ffprobe 校验
   ├─ adapters.manim.run()              # uv run manim
-  ├─ adapters.blender.run()            # scripts/blender-render.ps1（v1）
+  ├─ adapters.blender.run()            # 旧课程适配器（v1，依赖已移除的包装器）
   ├─ collect()                         # → shots.json
   ├─ adapters.remotion.compose()       # stage-assets.mjs + npx remotion
   └─ verify()                          # V-10..V-21 → build-report.json
@@ -138,7 +137,7 @@ course-control build
 ```text
 course-control scene-run
   ├─ blender_scene.validate_scene_task()      # Pydantic
-  ├─ scripts/blender-render.ps1               # 超时/日志/路径约束
+  ├─ rendering/blender_runner.py              # 依赖旧的 PowerShell 包装器，当前仓库缺失
   │    └─ render_shot.py → scene_system.executor.execute()
   │         └─ task_schema.validate_task()    # Blender 内置 Python 再校验
   ├─ 输出检查（PNG/MP4）
@@ -370,7 +369,7 @@ budget.check(messages, images=[...])   # 超限抛 ContextOverflow，附拆分�
 | 服务 | 端口 | 约束 |
 | --- | --- | --- |
 | 本地模型 llama.cpp | 8080 | 唯一实例；所有调用经 `ai_runtime` |
-| 课件预览 / 截图源 | 8081 | live-server |
+| 课件截图源 | 8081 | CourseControl 复用现有服务或在截图期间启动临时服务 |
 | Motion Canvas 编辑器 | 5173 | 制作/预览 |
 | Motion Canvas 无头导出 | 4173 / 4174 | Vite + 帧接收器；仅构建时占用 |
 | Remotion Studio | 3000 | 预览 |

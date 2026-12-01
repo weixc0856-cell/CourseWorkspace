@@ -11,7 +11,7 @@
 - **决策记录**：[docs/DECISIONS.md](docs/DECISIONS.md)
 - **需求映射**：[docs/TRACEABILITY.md](docs/TRACEABILITY.md)
 - **Claude Code 入口**：[CLAUDE.md](CLAUDE.md)
-- **CI**：`.github/workflows/check.yml`（Windows，运行 `scripts/check.ps1`）
+- **CI**：[Windows 回归](.github/workflows/check.yml)，运行六套单测与文档检查
 - **质量基准**：[docs/知识视频质量基准.md](docs/知识视频质量基准.md)
 - **资料采集**：[docs/资料采集与预处理.md](docs/资料采集与预处理.md)
 
@@ -25,10 +25,8 @@
 
 | 内容 | 是否进远程 | 说明 |
 | --- | --- | --- |
-| `CourseControl/`、`CourseSlides/`、`MotionStudio/`、`ManimSandbox/`、`BlenderStudio/`、`RemotionStudio/` | 是 | 工作流与渲染入口 |
-| `ModelingStudio/`、`ContentQA/`、`CourseDemo/`、`KnowledgeStudio/`、`shared/` | 是 | 内部能力、会话录制与运行时 |
-| `ScientificFigures/` | 是 | SymPy/LaTeX + Matplotlib/SciencePlots 科学图表 POC；`output/` 忽略 |
-| `index.html` | 是 | 根入口：把 `/?lesson=<slug>` 重定向到 Reveal 外壳 |
+| `CourseControl/`、`MotionStudio/`、`ManimSandbox/`、`BlenderStudio/`、`RemotionStudio/` | 是 | 工作流与渲染入口 |
+| `ModelingStudio/`、`ContentQA/`、`KnowledgeStudio/`、`shared/` | 是 | 内部能力、会话录制与运行时 |
 | `CodeVideoStudio/` | 是 | Code2Video Skill（Apache 2.0）与镜头 POC；不含 27B 权重 |
 | `scripts/`、`config/*.example.yaml`、`docs/` | 是 | 入口、模板与指导 |
 | `<内容根>/lessons/` 真实课程 | **否** | 本地内容，不入仓库；内容根由 `config/local-paths.yaml` 指定 |
@@ -36,7 +34,7 @@
 | 模型权重、视频、音频、`*.blend1` | 否 | 大文件与媒体 |
 | `config/tools.yaml`、`config/local-paths.yaml`、`config/content-qa.yaml`、`ModelingStudio/config/workflow.yaml` | 否 | 本机路径与凭据 |
 
-克隆后是一个**没有课程内容**的工作流仓库：先按 [仓库与项目边界](docs/仓库与项目边界.md) 在本地建立内容根，再运行 `scripts/setup.ps1` 生成本机配置。
+克隆后是一个**没有课程内容**的工作流仓库：先按 [仓库与项目边界](docs/仓库与项目边界.md) 在本地建立内容根，再从 `config/*.example.yaml` 复制所需配置，填写本机路径。
 
 课程内容不在仓库里：`lessons/`、`build/`、`deliver/`、`runtime/`、`knowledge/` 与 `engines/` 都相对**内容根**（见 `config/local-paths.yaml` 的 `content_root`，默认等于工作区；`course-control content-root` 可查询）。2026-11-12 起本机内容根在工作区外，仓库只剩程序、共用模块与夹具。下文路径除特别说明外都相对内容根。
 
@@ -157,15 +155,13 @@ Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` �
 | --- | --- | --- | --- |
 | `<内容根>/lessons/` | 课程唯一入口 | 双文件内容 + 契约 | 是 |
 | `CourseControl/` | 校验、调度、收集、报告；含 `director/` 与 `producer/` | `shots.json`、`build-report.json`、导演计划、制片清单、`deliver/<slug>/` 交付包 | 是 |
-| `CourseSlides/` | Reveal 6 外壳 | 浏览器页面 | 是 |
+| CourseControl 课件编译器 | 编译课件并交给 RemotionStudio 截图 | `build/<slug>/deck/` 与 `slides/` | 是 |
 | `MotionStudio/` | 结构动画（无头自动导出） | `animation/<stem>.mp4` | 是 |
 | `ManimSandbox/` | 数学动画备选 | `animation/*.mp4` | 否 |
 | `CodeVideoStudio/` | Code2Video Skill：动效/HTML/SVG 镜头 | `animation/<project>.mp4` + `VERIFY.md` | 是（镜头级） |
 | `BlenderStudio/` | 课程渲染任务（v1）+ 场景系统（v2） | `blender/*.png|mp4|blend` | 是（可选引擎） |
 | `RemotionStudio/` | 截图、staging、合成 | `build/<slug>/final/course-video.mp4`（临时）+ `deliver/<slug>/`（交付包） | 是 |
 | `ModelingStudio/` | 图片 → Blender 模型 | `workspace/jobs/<job>/` | 否（内部能力） |
-| `ScientificFigures/` | 科学图表 POC：SymPy/Matplotlib/SciencePlots | `ScientificFigures/output/*.svg|pdf|png`（忽略） | 否（POC/按需） |
-| `index.html` | 根入口重定向到 `CourseSlides/template/` | 浏览器入口 | 支撑 |
 | `ContentQA/` | 内容审查（默认 Claude Code，API 可选） | `build/<slug>/review/` | 否（内部能力） |
 | `KnowledgeStudio/` | 教材拆页、目录校准、按页检索与引用 | `knowledge/` 与 Docling 资料区（本地，不入库） | 否（内部能力） |
 | `CourseDemo/` | VS Code 会话驱动扩展 | `vscode-result.json` | 否（内部能力） |
@@ -177,13 +173,13 @@ Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` �
 
 ## 快速开始
 
-> **开发回归 vs 生产检查**：`check.ps1` 只在 `%TEMP%/CourseWorkspace/run-*` 的隔离内容根运行代码、夹具与合成课程全链测试，不读取也不写入生产内容根；成功后删除运行根，日志留在 `%TEMP%/CourseWorkspace/state/last-check.log`。`release-check`、`release-approve`、`package`、`package-verify` 是生产命令，必须显式指定生产内容根（`COURSEWORKSPACE_CONTENT_ROOT` 或 `config/local-paths.yaml`），dev 模式直接拒绝。
+> **开发回归 vs 生产检查**：Windows CI 在干净检出中运行六套单测和文档检查。`release-check`、`release-approve`、`package`、`package-verify` 是生产命令，必须显式指定生产内容根（`COURSEWORKSPACE_CONTENT_ROOT` 或 `config/local-paths.yaml`），dev 模式直接拒绝。
 
-本地预览入口：`http://localhost:8081/?lesson=<slug>`；根目录 `index.html` 会重定向到 `CourseSlides/template/`。
+本地预览与课件截图使用下面的 CourseControl 入口。
 
 ```powershell
-.\scripts\setup.ps1                       # 首次：生成 config/tools.yaml、安装依赖
-.\scripts\check.ps1                       # 全量回归，必须打印 check ok（干净克隆会跳过真实课程校验）
+uv sync --locked --project CourseControl
+uv run --locked --project CourseControl python scripts/check_docs.py
 
 # 只校验课程契约
 uv run --project CourseControl course-control validate --lesson <slug>
@@ -207,23 +203,9 @@ uv run --project CourseControl course-control subtitles-qc --lesson <slug>
 uv run --project CourseControl course-control package --lesson <slug>
 uv run --project CourseControl course-control package-verify --package deliver/<slug>
 
-# 完整构建
-.\scripts\build-lesson.ps1 -Lesson <slug>
-
-# 代码/终端会话（E1；需要 Docker）
-.\scripts\check-session.ps1
-
-# VS Code 会话（E2；真实窗口 + shell integration）
-.\scripts\check-vscode-session.ps1
-
-# Python 工具链（E3；venv + 离线验证）
-.\scripts\check-python-session.ps1
-
-# Python 工具链（E3；本地 HTTP 索引网络安装）
-.\scripts\check-python-network.ps1
-
-# Rust 镜头（E4；host VS Code + Git Bash）
-.\scripts\check-rust-session.ps1
+# 编译课件，随后截图
+uv run --project CourseControl course-control deck-compile --lesson <slug>
+uv run --project CourseControl course-control build --lesson <slug> --capture-only
 
 # Manim 基线（E5 FFT / E6 Transformer）
 uv run --project ManimSandbox manim render -r 1920,1080 --fps 30 `
@@ -231,17 +213,12 @@ uv run --project ManimSandbox manim render -r 1920,1080 --fps 30 `
 uv run --project ManimSandbox manim render -r 1920,1080 --fps 30 `
   --media_dir build/manim-transformer/explainer/media ManimSandbox/04-transformer-explainer/transformer_explainer.py TokensScene
 
-# 三维场景任务（IR v2）
+# 三维场景任务契约校验（IR v2）
 uv run --project CourseControl course-control scene-validate `
-  --task BlenderStudio/tasks/scene-system/demo-scene.json
-uv run --project CourseControl course-control scene-run `
   --task BlenderStudio/tasks/scene-system/demo-scene.json
 
 # 本地自动建模
 uv run --project ModelingStudio modeling-studio run --image tests/fixtures/sample-assembly.png
-
-# 科学图表 POC
-uv run --project ScientificFigures python ScientificFigures/figures/continuity_figure.py
 
 # 内容审查（默认 Claude Code；不可用或 API 无凭据时 blocked，退出码 3）
 uv run --project ContentQA content-qa review --lesson <slug>
@@ -252,7 +229,7 @@ uv run --project ContentQA content-qa review --lesson <slug>
 | 服务 | 端口 | 约束 |
 | --- | --- | --- |
 | 本地模型（llama.cpp） | 8080 | 唯一实例；所有调用经 `shared/ai_runtime` 排队 |
-| 课件预览 / 截图 | 8081 | `live-server`，截图复用现有实例 |
+| 课件截图 | 8081 | CourseControl 截图阶段会复用可访问的服务，或启动临时服务 |
 | Motion Canvas 编辑器 | 5173 | 制作/预览 |
 | Motion Canvas 无头导出 | 4173 / 4174 | Vite + 帧接收器；仅构建时占用 |
 | Remotion Studio | 3000 | 预览 |
@@ -269,7 +246,7 @@ uv run --project ContentQA content-qa review --lesson <slug>
 - API key 只从系统环境变量读取（变量名由 `config/model-routing.yaml` 的 `api_key_env` 指定），**不要写进 `.env`、YAML、日志或任何文件**。
 - **`.env` 是本地实际配置（git 忽略）；`.env.example` 进远程，只含占位符与配置说明。** 通用变量为 `REMOTE_PROVIDER` / `REMOTE_BASE_URL` / `REMOTE_MODEL` / `REMOTE_VISION_MODEL` / `REMOTE_API_KEY_ENV`；DeepSeek 也可用 `DEEPSEEK_*` 别名。任何文件都不得出现明文 API key。
 - 任务记录新增 `provider`（`local` / `remote` / `claude_code`）与实际模型名；任何后端都不会冒充另一个后端。视觉阶段只有在配置 `vision_model` 时才回退。
-- 本机路径只允许出现在被忽略的 `config/*.yaml`、`.env`、`ModelingStudio/config/workflow.yaml`；跟踪文件由 `scripts/check-paths.ps1` 检查。
+- 本机路径只允许出现在被忽略的 `config/*.yaml`、`.env`、`ModelingStudio/config/workflow.yaml`；跟踪文件由 `python scripts/check_paths.py` 检查。
 
 ```powershell
 Copy-Item config/model-routing.example.yaml config/model-routing.yaml

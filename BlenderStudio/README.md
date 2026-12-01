@@ -8,7 +8,7 @@
 - 读取：`BlenderStudio/tasks/`、`BlenderStudio/scenes/`、`BlenderStudio/assets/`、`config/tools.yaml`。
 - 课程场景在内容根 `<内容根>/engines/blender/scenes/`；`scenes/` 里只保留夹具与样板（`lesson-*`、`primer-poc`）。
 - 写入：只写 `build/<lesson>/blender/` 与 `build/<lesson>/logs/`。
-- 不写入 `CourseSlides/`、`MotionStudio/`、`ManimSandbox/`、`RemotionStudio/`。
+- 不写入 `MotionStudio/`、`ManimSandbox/`、`RemotionStudio/`。
 - 不在 Blender 内置 Python 中安装第三方包。
 - IR v2 任务文件只包含数据字段，不包含可执行代码。
 - `scenes/primer-poc/` 是独立模拟 POC：用 Blender Python 消费 `SimulationData`，不属于 IR v2 任务；只用于双引擎对照。
@@ -26,7 +26,7 @@ v2 场景仍用于 POC 与场景验证，不进入课程默认链路，除非课
 ## 环境
 
 - Blender `5.2.3 LTS`（实际验收版本，运行日志会记录）。
-- 可执行文件：`<BLENDER_EXE>`，实际路径写入本地 `config/tools.yaml`（已忽略）。`scripts/setup.ps1` 可从 `config/tools.example.yaml` 生成。
+- 可执行文件：`<BLENDER_EXE>`，实际路径写入本地 `config/tools.yaml`（已忽略）。以 `config/tools.example.yaml` 为配置样例。
 - 不使用 `blender-launcher.exe`；它是 GUI 启动器，不接受后台渲染参数。
 - 默认引擎 `BLENDER_EEVEE`；`CYCLES` 与 `BLENDER_WORKBENCH` 可作为任务级显式选择。
 
@@ -34,29 +34,9 @@ v2 场景仍用于 POC 与场景验证，不进入课程默认链路，除非课
 
 `scenes/primer-poc/world.py` 读取 `build/primer-poc/simulation.json`，生成六边形地块、按物种着色的 blob、轨道相机与 PNG 序列；Blender 5.2 当前构建没有 `file_format=FFMPEG`，POC 先出 PNG 再由 ffmpeg 编码。复现见 `scenes/primer-poc/README.md`。
 
-## 入口
+## 渲染入口
 
-工作区级入口是 `scripts/blender-render.ps1`：
-
-```powershell
-# 5 秒冒烟视频：build/<lesson>/blender/smoke.mp4
-.\scripts\blender-render.ps1 -Lesson <slug> -Smoke
-
-# JSON 任务
-.\scripts\blender-render.ps1 -Lesson <slug> -Task BlenderStudio/tasks/lesson-blender-only/overlay.json
-
-# 显式覆盖引擎
-.\scripts\blender-render.ps1 -Lesson <slug> -Task BlenderStudio/tasks/lesson-blender-only/overlay.json -Engine CYCLES
-```
-
-PowerShell 入口负责：
-
-- 校验 Blender 可执行文件存在，并读取 `blender --version`；
-- 读取 `config/tools.yaml` 的超时与默认引擎；
-- 校验任务输出必须位于 `build/<lesson>/blender/`；
-- 超时终止（退出码 `124`）；
-- 合并 stdout/stderr 到 `build/<lesson>/logs/blender-*.log`；
-- 原样透传 Blender 退出码。
+课程 Blender 适配器和 IR v2 的 `scene-run` 仍调用旧的 PowerShell 包装器。当前仓库缺少该包装器，下面的 `scene-validate` 可独立校验任务。
 
 Blender 内脚本：
 
@@ -73,17 +53,14 @@ Blender 内脚本：
 uv run --project CourseControl course-control scene-validate `
   --task BlenderStudio/tasks/scene-system/demo-scene.json
 
-# 校验 + 执行 + 输出检查 + 场景验收 + manifest
-uv run --project CourseControl course-control scene-run `
-  --task BlenderStudio/tasks/scene-system/demo-scene.json
 ```
 
-执行链：
+历史执行链（包装器齐备时）：
 
 ```text
 course-control scene-run
   → Pydantic 校验
-  → scripts/blender-render.ps1（超时、日志、路径约束）
+  → Blender PowerShell 包装器（当前仓库缺失）
   → Blender 5.2 --background
   → render_shot.py → scene_system.executor
   → verify_scene.py（场景报告）

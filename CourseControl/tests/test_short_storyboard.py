@@ -126,6 +126,30 @@ class ShortStoryboardTest(unittest.TestCase):
                 )
             )
 
+    def test_total_duration_sums_rounded_scene_frames(self):
+        scenes = [dict(scene(), id=f"scene-{index}", duration_s=3.016) for index in range(20)]
+        storyboard = ShortStoryboard.model_validate(board(scenes))
+        self.assertEqual(storyboard.total_seconds, 60)
+
+    def test_caption_ending_at_the_last_frame_boundary_is_valid(self):
+        storyboard = ShortStoryboard.model_validate(
+            board(
+                [dict(scene(), duration_s=0.025)],
+                fps=60,
+                captions=[{"start_s": 0, "end_s": 2 / 60, "en": "Ends at the video boundary"}],
+            )
+        )
+        self.assertEqual(storyboard.total_seconds, 2 / 60)
+
+    def test_caption_past_the_rounded_video_duration_fails(self):
+        with self.assertRaisesRegex(ValidationError, "caption 1 ends at .* past video duration"):
+            ShortStoryboard.model_validate(
+                board(
+                    [dict(scene(), duration_s=3.016)],
+                    captions=[{"start_s": 0, "end_s": 3.001, "en": "Too long"}],
+                )
+            )
+
     def test_load_reports_a_bad_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.json"

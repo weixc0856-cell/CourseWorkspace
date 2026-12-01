@@ -12,6 +12,7 @@ import {NewsOutro} from './brand/NewsOutro';
 import {ShortSignature} from './brand/ShortSignature';
 import {NewsEpisode, defaultNewsProps} from './news/NewsEpisode';
 import {ShortStoryboard} from './short/ShortStoryboard';
+import {shortDurationInFrames} from './short/timing';
 import type {ShortStoryboardProps} from './short/types';
 import sampleShort from './short/sample-base-rate.json';
 import galleryShort from './short/gallery.json';
@@ -47,6 +48,15 @@ const newsDefaults: BrandProps = {
 const brandMetadata = (fallbackSeconds: number) => ({props}: {props: BrandProps}) => ({
   durationInFrames: Math.max(1, Math.round((props.durationInSeconds ?? fallbackSeconds) * 30)),
   fps: 30,
+});
+
+const shortSampleProps = sampleShort as unknown as ShortStoryboardProps;
+const shortGalleryProps = galleryShort as unknown as ShortStoryboardProps;
+const shortMetadata = ({props}: {props: ShortStoryboardProps}) => ({
+  durationInFrames: shortDurationInFrames(props),
+  fps: props.fps,
+  width: props.aspect === '9:16' || props.aspect === '1:1' ? 1080 : 1920,
+  height: props.aspect === '9:16' ? 1920 : 1080,
 });
 
 const defaultTimeline: TimelineSpec = {
@@ -97,48 +107,16 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="ShortStoryboard"
         component={ShortStoryboard}
-        durationInFrames={Math.round(
-          (sampleShort as unknown as ShortStoryboardProps).scenes.reduce(
-            (total, scene) => total + scene.duration_s,
-            0,
-          ) * sampleShort.fps,
-        )}
-        fps={sampleShort.fps}
-        width={1920}
-        height={1080}
-        defaultProps={sampleShort as unknown as ShortStoryboardProps}
-        calculateMetadata={({props}) => ({
-          durationInFrames: Math.max(
-            1,
-            Math.round(props.scenes.reduce((total, scene) => total + scene.duration_s, 0) * props.fps),
-          ),
-          fps: props.fps,
-          width: props.aspect === '9:16' ? 1080 : props.aspect === '1:1' ? 1080 : 1920,
-          height: props.aspect === '9:16' ? 1920 : 1080,
-        })}
+        {...shortMetadata({props: shortSampleProps})}
+        defaultProps={shortSampleProps}
+        calculateMetadata={shortMetadata}
       />
       <Composition
         id="ShortComponentGallery"
         component={ShortStoryboard}
-        durationInFrames={Math.round(
-          (galleryShort as unknown as ShortStoryboardProps).scenes.reduce(
-            (total, scene) => total + scene.duration_s,
-            0,
-          ) * galleryShort.fps,
-        )}
-        fps={galleryShort.fps}
-        width={1920}
-        height={1080}
-        defaultProps={galleryShort as unknown as ShortStoryboardProps}
-        calculateMetadata={({props}) => ({
-          durationInFrames: Math.max(
-            1,
-            Math.round(props.scenes.reduce((total, scene) => total + scene.duration_s, 0) * props.fps),
-          ),
-          fps: props.fps,
-          width: props.aspect === '9:16' ? 1080 : props.aspect === '1:1' ? 1080 : 1920,
-          height: props.aspect === '9:16' ? 1920 : 1080,
-        })}
+        {...shortMetadata({props: shortGalleryProps})}
+        defaultProps={shortGalleryProps}
+        calculateMetadata={shortMetadata}
       />
       <Composition
         id="CourseTimeline"

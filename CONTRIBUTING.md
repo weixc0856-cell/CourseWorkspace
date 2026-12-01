@@ -19,8 +19,8 @@ original license and be added to NOTICE.
 ## Before a pull request
 
 ```powershell
-.\scripts\check.ps1
-.\scripts\check-paths.ps1
+uv run --locked --project CourseControl python scripts/check_docs.py
+python scripts/check_paths.py
 ```
 
 - Do not add real course content, build outputs, runtime state, model weights,

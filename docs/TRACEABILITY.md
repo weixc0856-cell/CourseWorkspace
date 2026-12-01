@@ -7,8 +7,8 @@
 | 需求 | 主要代码 | 测试 |
 | --- | --- | --- |
 | FR-01 课程契约 | `CourseControl/src/course_control/content/paths.py`、`content/contracts.py`；`lessons/README.md` | `CourseControl/tests/test_contracts.py` |
-| FR-02 校验 V-01~V-09 | `CourseControl/src/course_control/content/validators.py` | `test_contracts.py`、`check.ps1` |
-| FR-03 截图 | `CourseControl/src/course_control/rendering/adapters/slides.py`；`CourseSlides/template/`；`RemotionStudio/scripts/capture-slides.mjs` | `check.ps1` + 真实课程截图 |
+| FR-02 校验 V-01~V-09 | `CourseControl/src/course_control/content/validators.py` | `test_contracts.py` |
+| FR-03 截图 | `CourseControl/src/course_control/rendering/adapters/slides.py`；`deck_compiler.py`；`RemotionStudio/scripts/capture-slides.mjs` | 截图相关单测 + 真实课程截图 |
 | FR-04 动画 | `adapters/motion_canvas.py`、`manim.py`、`blender.py`；引擎场景根解析 `platform/workspace_layout.py`（`engine_roots`） | `test_staging.py`、`test_vendor.py`、`lesson-manual` 夹具 |
 | FR-05b 资产环境/镜头三层 | `CourseControl/src/course_control/scene_spec/`（models/validate）、`cli/scene.py`（`asset-scene-validate`/`asset-scene-schema`）、`scripts/build_asset_scene.py`（environment/shot 合并、相机模板、water、passes）、`scripts/asset_library.py`（quality/dependencies）；`shared/scene-specs/` | `CourseControl/tests/test_scene_spec.py`（8 例）；fengshui `ridge/valley/water` + `a1/a2/a3` spec 校验通过 |
 | FR-05 IR v2 | `CourseControl/src/course_control/rendering/blender_scene.py`、`rendering/blender_runner.py`、`rendering/scene_presets.py`、`rendering/colormaps.py`；`BlenderStudio/scripts/scene_system/`、`verify_scene.py`；`shared/scene_expr/` | `CourseControl/tests/test_blender_scene.py`、`test_scene_expr.py` |
@@ -20,7 +20,7 @@
 | FR-11 上下文预算 | `shared/ai_runtime/src/ai_runtime/budget.py`；`ModelingStudio/src/modeling_studio/config.py`、`llm.py` | `test_runtime.py`、`ModelingStudio/tests/test_budget.py`、`ContentQA/tests/test_content_qa.py` |
 | FR-12 内容审查 | `ContentQA/src/content_qa/` | `ContentQA/tests/test_content_qa.py`、`test_schemas.py`、`test_model_policy.py`、`test_env_overrides.py` |
 | FR-13 报告 | `CourseControl/src/course_control/delivery/report.py`、`rendering/blender_runner.py`、`shared/ai_runtime/src/ai_runtime/tasks.py`、`ContentQA/src/content_qa/review.py` | 各报告结构断言 |
-| FR-14 一键回归 | `scripts/check.ps1`、`scripts/check-scene-system.ps1`、`scripts/check_paths.py` | 自身执行 |
+| FR-14 自动回归 | [Windows CI](../.github/workflows/check.yml)、`scripts/check_docs.py`；路径检查可单独执行 `scripts/check_paths.py` | 对应命令的退出码 |
 | FR-15 输入摄取/摘要 | `CourseControl/src/course_control/authoring/ingest.py`、`digest.py` | `test_authoring_ingest.py` |
 | FR-16 课程草稿/批准门 | `authoring/llm.py`、`pipeline.py`、`CourseControl/prompts/` | `test_authoring_gate.py`、`test_authoring_ingest.py` |
 | FR-17 时长契约 | `content/duration.py`、`content/validators.py`、`content/collect.py`、`quality/verify.py` | `test_duration_contract.py`、`test_duration_validation.py`、`test_collect_timing.py` |
@@ -32,7 +32,7 @@
 | FR-23 Claude Code 默认后端 | `shared/ai_runtime/src/ai_runtime/claude_code.py`、`CourseControl/src/course_control/authoring/llm.py`、`ContentQA/src/content_qa/client.py`、`ModelingStudio/server.py`、`config/claude-code.example.yaml` | `test_claude_code.py`、`test_authoring_claude_code.py`、ContentQA/ModelingStudio 后端测试、四后端对比真实验证 |
 | FR-24 Scene-first 合成 | `CourseControl/src/course_control/content/collect.py`、`RemotionStudio/src/compositions/ScenePage.tsx`、`lesson.yaml.compose.mode` | scene 模式 collect 单测；汽车空气动力学 scene 版真实构建 |
 | FR-25 公式质量模块 | `CourseControl/src/course_control/rendering/formulas.py`、`RemotionStudio/src/components/Formula.tsx`、`RemotionStudio/scripts/formula-render.mjs`、`ManimSandbox/00-formula-smoke/` | `test_formulas.py`、KaTeX PNG、Remotion FormulaProbe、Manim FormulaSmoke |
-| FR-26 科学图形资产 | `ScientificFigures/figures/continuity_figure.py`、`ScientificFigures/pyproject.toml` | 真实 SymPy LaTeX + Matplotlib/SciencePlots SVG/PDF/PNG |
+| FR-26 科学图形资产 | 内容根下的 `projects/<course_id>/ScientificFigures/` | 真实 SymPy LaTeX + Matplotlib/SciencePlots SVG/PDF/PNG |
 | FR-27 动画视觉导演层 | `CourseControl/src/course_control/direction/animation_direction.py`、`ManimSandbox/03-vector-intro/direction-addition-v2.json`、`vector_addition.py`、`vector_direction.py` | `test_animation_direction.py`、81.6 秒技术竖切片、90 秒五概念切片 |
 | FR-28 导演层 | `CourseControl/src/course_control/direction/`、`docs/导演层.md` | `test_director.py`、`<slug>` `director_plan.json`（12 镜头/1200 s/12 ready）、5 个真实渲染镜头 |
 | FR-29 制片层 | `CourseControl/src/course_control/delivery/`、`docs/制片层.md` | `test_producer.py`、`<slug>` delivery manifest（blocked，4 项缺失）、affected 实测 |
@@ -64,7 +64,7 @@
 | legacy 时间线登记（C-14） | `content/legacy_registry.py`、`quality/verify.py` V-43 | `test_legacy_registry.py` |
 | 字幕 QC（C-07/C-08） | `voice/subtitles_qc.py`、`quality/verify.py` V-44；`subtitles-qc` | `test_subtitles_qc.py`；06/05/01 实跑 |
 | 审查裁决队列（C-23） | `quality/review_decisions.py`、`quality/quality.py`；`review-status`/`review-decide` | `test_review_decisions.py`、`test_quality.py` |
-| 证据处置（C-11） | `scripts/check_evidence.py`、`docs/audit/evidence-decisions.yaml` | `check.ps1`；分类 90/90 |
+| 证据处置（C-11） | `scripts/check_evidence.py`、`docs/audit/evidence-decisions.yaml` | 当时分类 90/90 |
 | 镜头分类（C-09） | `direction/shot_taxonomy.py`、`shared/grammars/shot-taxonomy.yaml`；`shot-taxonomy` | `test_shot_taxonomy.py` |
 | 单一 three.js（C-17） | `platform/vendor.py`；`vendor-sync`/`vendor-check` | `test_vendor.py` |
 | 脚本化计数（C-27） | `quality/stats.py`；`stats` | `test_stats.py` |
