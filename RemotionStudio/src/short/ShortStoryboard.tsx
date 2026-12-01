@@ -7,6 +7,7 @@ import {SimpleFlowDiagram} from './SimpleFlowDiagram';
 import {SplitCompareCard} from './SplitCompareCard';
 import {StatementScene} from './StatementScene';
 import {resolveTheme} from './theme';
+import {shortSceneFrames} from './timing';
 import type {ShortScene, ShortStoryboardProps} from './types';
 
 const Scene: React.FC<{scene: ShortScene; themeName?: string}> = ({scene, themeName}) => {
@@ -27,14 +28,14 @@ const Scene: React.FC<{scene: ShortScene; themeName?: string}> = ({scene, themeN
 };
 
 export const ShortStoryboard: React.FC<ShortStoryboardProps> = (props) => {
-  const {fps, width, height} = useVideoConfig();
+  const {fps} = useVideoConfig();
   const theme = resolveTheme(props.theme);
   let cursor = 0;
   return (
     <AbsoluteFill style={{background: theme.paper}}>
       {props.audio ? <Audio src={staticFile(props.audio)} /> : null}
       {props.scenes.map((scene) => {
-        const frames = Math.max(1, Math.round(scene.duration_s * fps));
+        const frames = shortSceneFrames(scene.duration_s, fps);
         const from = cursor;
         cursor += frames;
         return (
