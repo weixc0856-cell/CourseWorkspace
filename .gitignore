@@ -11,8 +11,7 @@ preview_matting/
 RemotionStudio/public/staging/
 # Project media under public/ is content, not workflow: ignore the whole
 # directory rather than relying on per-extension rules, which let PNGs through.
-RemotionStudio/public/fengshui/
-RemotionStudio/public/vibe/
+# (Rules consolidated below with the other content-root junctions.)
 
 # ---------------------------------------------------------------------------
 # 教材知识库（版权内容，仅本地）
@@ -52,14 +51,13 @@ RemotionStudio/public/vibe/
 config/*.yaml
 !config/*.example.yaml
 !config/course-chain.yaml
+config/*.json
+!config/*.example.json
 # 环境变量文件
 .env
 .env.*
 !.env.example
 # ---------------------------------------------------------------------------
-config/tools.yaml
-config/local-paths.yaml
-config/content-qa.yaml
 ModelingStudio/config/workflow.yaml
 
 # ---------------------------------------------------------------------------
@@ -120,7 +118,6 @@ CodeVideoStudio/shots/brand-intro/film.before-*.js
 # 课程场景目录（junction 指向内容根；仓库不保存课程内容）
 MotionStudio/src/scenes/*/
 !MotionStudio/src/scenes/lesson-manual/
-/build/
 MotionStudio/src/scenes.generated.js
 
 # Proprietary font: keep the local copy, never publish it.
@@ -135,7 +132,7 @@ RemotionStudio/src/fengshui3d/
 RemotionStudio/src/compound/
 RemotionStudio/src/guofeng/
 RemotionStudio/src/vibe/
-RemotionStudio/src/fengshui-ab
+RemotionStudio/src/fengshui-ab/
 RemotionStudio/public/fengshui/
 RemotionStudio/public/fengshui-ab/
 RemotionStudio/public/vibe/
