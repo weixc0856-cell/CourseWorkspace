@@ -41,8 +41,7 @@
 
 ### C. 验收与工程
 
-13. **AI 输出不等于已完成。** LLM 生成的结构化计划、脚本、审查意见都是候选结果，必须经程序校验与可定位证据验证；无法验证的内容不得交付。人工只在成品拒收复核时介入，不替代程序做逐条事实判断。
-13. **skip ≠ pass。** 未执行的阶段不得写成通过；`not_run`、`incomplete`、采样不足一律不是通过，必须显式打印并计入异常队列。
+13. **AI 输出不等于已完成；skip ≠ pass。** LLM 生成的结构化计划、脚本、审查意见都是候选结果，必须经程序校验与可定位证据验证；无法验证的内容不得交付。人工只在成品拒收复核时介入，不替代程序做逐条事实判断。未执行的阶段不得写成通过；`not_run`、`incomplete`、采样不足一律不是通过，必须显式打印并计入异常队列。
 14. **视觉审计必须有正向断言。** 不能只查"0 重叠 / 0 越界"：必须同时校验**非背景像素占比 > 5%**、**页面无未捕获异常与 ErrorBoundary 节点**、**当前帧 `data-beat-id` / `data-asset-src` 与剧本一致**。每条规则必须配一个"能红"的负例。
 15. **不伪造验收。** 不得为通过而改测试预期、跳过检查、补写内容、拿旧产物顶替；发布签核必须由具名的人签字。
 16. **工程隔离。** 临时产物写 `build/<slug>/`；跨课程工具产物写 `build/_shared/<tool>/`，日志写 `build/_logs/`；`build/` 顶层出现其他目录或散落文件即回归失败。最终交付写 `deliver/<slug>/`；不全局安装依赖、不改系统 PATH；真实课程、模型权重与媒体不入库，远程仓库只放工作流。
@@ -65,7 +64,7 @@
 27. **状态机与五重门禁。** 生成必须由 SQLite 状态库驱动（`symbol_registry` 符号圣经、`covered_ledger` 强制前序仅一句引用防车轱辘话、`forward_guard` 防剧透）；逐集必须通过确定性五重 QA 门禁（动态词数、套话率 $\le 12\%$、查重 $\le 0.82$、LaTeX 符号核对、Slide/Script 1:1 对齐）。
 28. **代码仓与内容根物理双根隔离铁律（严防资产与过程物污染开发管线）。**
     - **开发仓库 (`CourseWorkspace`)**：只进工程代码、编译脚本、规范与 JSON Schemas。**严禁出现任何课程正文、课程图表、CFD网格、临时渲染切片、测试视频或 SQLite 数据库**。
-    - **内容根 (`D:\CourseContent`)**：所有生产过程资产、临时排查物与最终交付物 100% 落地于此：
+    - **内容根（`<content_root>`，本机路径见 `config/local-paths.yaml`）**：所有生产过程资产、临时排查物与最终交付物 100% 落地于此：
       - 课程科学图表与 CFD 仿真代码：`projects/<course_id>/ScientificFigures/`
       - 运行期状态数据库：`runtime/state/aerodynamics_pipeline.db`
       - 生产与构建过程物：`build/<slug>/`（临时排查切片写进 `build/<slug>/tmp/`）
@@ -84,6 +83,7 @@
 - **端口**：8080 本地模型（唯一）、8081 课件预览、3000 Remotion、5173 Motion Canvas、50000 VoxCPM2、8188 ComfyUI。8082 不存在。
 - **环境**：Python 3.12 + uv；Node 24 + npm；Blender 5.2；FFmpeg 8。
 - **配置**（均不入库）：`config/tools.yaml`、`config/local-paths.yaml`（`content_root` / `docling_root` / TTS）、`config/model-routing.yaml`。
+- **分发上传与频道分析**：YouTube/B 站草稿上传脚本在 `scripts/upload_youtube_draft.py`、`scripts/upload_bilibili_draft.py`，数据分析看板在 `scripts/sync_youtube_analytics.py`；本机凭证、合集/播放列表参数、NewsStudio 上传脚本及完整命令速查归档于 `<content_root>/runtime/analytics/YouTube运营与上传指南.md`（不入库），后续需上传或同步数据时直接按该文档执行，无需重新检索。
 - **内容根**：`<content_root>/{lessons,build,deliver,runtime,knowledge,audio,projects,references,archive}`；`course-control content-root` 可查询。`build/` 顶层只允许 `_engine-cache/`、`_shared/`、`_logs/`、`<slug>/`、`<project-id>/`，其余由回归直接失败。
 - **常用命令**：
   ```powershell
@@ -107,6 +107,8 @@
   course-control release-check --lesson <slug>                # 发布三态
   course-control release-check --sample <spec.yaml>           # 内部样片交付检查
   course-control package --sample <spec.yaml>                 # 内部样片包（不含许可签核）
+  course-control publish-bundle --lesson <slug>              # 发布交付包（双平台 JSON 契约 + 封面 + 外挂字幕 + 首评/动态 + 清单）
+  course-control package-verify --package deliver/<slug>/publish_bundle  # 发布包哈希校验
   course-control release-approve --lesson <slug> --by <name>  # 课程 review/release 签核
   course-control release-approve --project <project.yaml> --by <name>  # 主题片候选签核
   course-control contract-validate --kind product|ledger|timeline --path <p>

@@ -94,7 +94,7 @@ flowchart TD
 
 ## 四、 声音导演与本地模型调用管线（对接 Local-Drama-Studio）
 
-根据本地算力环境与 `@D:\Local-Drama-Studio\README.md` 的工业级生产实践，建立标准化本地音视频资产管线：
+根据本地算力环境与 `<local_drama_studio>/README.md` 的工业级生产实践，建立标准化本地音视频资产管线：
 
 ```mermaid
 flowchart LR
@@ -102,7 +102,7 @@ flowchart LR
     PromptAudio["参考声音样本<br>my_voice_clean_v1.wav"] --> TTS
     
     BGM_Mode{"配乐策略"}
-    BGM_Mode -->|"现成商用库"| ReadyBGM["D:/Local-Drama-Studio/assets/audio/bgm<br>(纯音乐资产)"]
+    BGM_Mode -->|"现成商用库"| ReadyBGM["<local_drama_studio>/assets/audio/bgm<br>(纯音乐资产)"]
     BGM_Mode -->|"原生生成"| StepBGM["<b>ACE-Step 1.5 XL Turbo</b><br>(5B DiT, 纯CPU, <b>float32</b>)<br>显式 bpm / 调性 / instrumental"]
     
     SFX_Gen["环境拟音/转场音效<br><b>Stable Audio Open 1.0</b><br>(纯CPU float32, 归一化至 -16 LUFS)"]
@@ -116,12 +116,12 @@ flowchart LR
 
 ### 1. 旁白合成（TTS）与时长报警
 * **引擎**：`VoxCPM2`（零样本声音克隆，端口 `50000`，本地 CPU 调度）。
-* **音色参考样本**：`D:/Local-Drama-Studio/assets/audio/prompts/my_voice_clean_v1.wav`。
+* **音色参考样本**：`<local_drama_studio>/assets/audio/prompts/my_voice_clean_v1.wav`。
 * **时长硬门禁**：生成后自动检测总时长，**一旦超过 168 秒立即触发报警并阻断**，强制精简口播词。
 
 ### 2. 背景配乐（BGM）规范
 * **风格定位**：克制、冷静、科技感、机械感、纯器乐（Ambient, Minimalist Electronic, Modern Classical）。严禁花哨喧嚣的土嗨神曲。
-* **现成音频资产**：直接取用 `D:/Local-Drama-Studio/assets/audio/bgm/` 下的商用免版税资产。
+* **现成音频资产**：直接取用 `<local_drama_studio>/assets/audio/bgm/` 下的商用免版税资产。
 * **原生生成管线（ACE-Step 1.5 XL Turbo）**：
   * **CPU 运行铁律**：**必须指定 `torch_dtype=torch.float32`**。禁止使用 `bf16`。
   * **参数控制**：纯器乐必须传 `lyrics=""`，caption 注明 `instrumental, minimalist, tech ambient`，显式指定 `bpm`（如 90–110）与调性。

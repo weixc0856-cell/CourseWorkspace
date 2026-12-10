@@ -140,7 +140,7 @@ FR-42。用试点课程的两份临时副本（正常 / 故意写坏）验证，
 - **覆盖**：`run_build`、`animatic`、`narration-build`、`render shot|segment|project`、`preview-pilot`、`brand-render`、`narrate`、`burn-subs`、`audio-mix`、`session-run --record`、带 `lesson` 的 `scene-run`、`release-check`、`quality-certificate`、`release-approve`、`episode-build` 都校验，未签或已失效返回退出码 3（blocked）。
 - **页面就绪**：`storyboard-page` 在没有幻灯片截图时退出 1，`author-accept` 拒绝签字；有截图才能逐页 approve。
 - **生产入口**：`release-check`、`release-approve`、`package` 拒绝 dev 模式，并要求显式生产内容根（`COURSEWORKSPACE_CONTENT_ROOT` 或 `config/local-paths.yaml`）；`package` 只写 `<内容根>/deliver/<slug>`，没有 `--out`。
-- **交付顺序**：S8 `release-check`（自动全链）→ `release-approve`（具名，先跑同一全链）→ `package` → `package-verify`。`package` 在 release 批准之前只能是 `incomplete`。
+- **交付顺序**：S8 `release-check`（自动全链）→ `release-approve`（具名，先跑同一全链）→ `package` → `package-verify` → `publish-bundle` → `package-verify --package deliver/<slug>/publish_bundle`。`package` 在 release 批准之前只能是 `incomplete`；`publish-bundle` 只做格式转换与平台限制校验，不改文案、不重编码（细则见《课程生产交付物规范》§7）。
 - **schema 2**：`quality-report`、`certificate`、approval 与 package manifest 都是 schema 2；schema 1 是历史记录，需要重新生成报告/重新签核/重新打包，不能被新校验当成通过。
 - **交付安装**：`package` 只有在 typed 证书 pass、Q1–Q5 封闭且完整、review/release 两份具名审批（`lesson`、`stage` 与 `build-report`、成片、`quality-report` 内容哈希三方绑定）成立、分镜签字齐全且无开放内容异常时写 `pass` 并替换 `deliver/<slug>/`；否则写 `incomplete`/`fail`，保留旧交付，把本次尝试放在 `deliver/<slug>.attempt/`，命令退出 1。包 schema 为 2；包内复制 `evidence/certificate.json`、`quality-report.json`、两份 approval 与分镜签字材料。
 - **包复核**：`package-verify` 重算证据，不信任 manifest 自报：schema 必须是整数 2；必需文件集包含分镜证据（`storyboard_required` 必须为布尔）；每个 `present` 条目必须有 64 位 sha256 并与文件一致；证书必须 pin 当前 `quality-report` 的内容哈希；两份 approval 必须同 lesson、同 stage 槽、具名且绑定当前哈希；拒绝 `../`、绝对路径、symlink/junction 及其祖先。

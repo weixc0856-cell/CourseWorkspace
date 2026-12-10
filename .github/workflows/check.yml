@@ -55,6 +55,7 @@ jobs:
           uv sync --locked --project ContentQA
           uv sync --locked --project ManimSandbox
           uv sync --locked --project KnowledgeStudio
+          uv sync --locked --project ReviewRunner
 
       - name: Node dependencies
         shell: pwsh
@@ -69,7 +70,7 @@ jobs:
       - name: Unit tests
         shell: powershell
         run: |
-          $projects = @("CourseControl", "ModelingStudio", "shared/ai_runtime", "ContentQA", "ManimSandbox", "KnowledgeStudio")
+          $projects = @("CourseControl", "ModelingStudio", "shared/ai_runtime", "ContentQA", "ManimSandbox", "KnowledgeStudio", "ReviewRunner")
           foreach ($project in $projects) {
             Write-Host "unit tests: $project"
             $python = Join-Path $project ".venv\Scripts\python.exe"
@@ -88,6 +89,21 @@ jobs:
           path: build/ci-console-*.log
           if-no-files-found: ignore
 
-      - name: Check documentation
+      - name: Check documentation and hygiene
         shell: pwsh
-        run: uv run --locked --project CourseControl python scripts/check_docs.py
+        run: |
+          uv run --locked --project CourseControl python scripts/check_docs.py
+          uv run --locked --project CourseControl python scripts/check_paths.py
+          uv run --locked --project CourseControl python scripts/check_build_layout.py --repo-root .
+          uv run --locked --project CourseControl course-control theme-check --workspace .
+
+      - name: Node typecheck and unit tests
+        shell: pwsh
+        run: |
+          Push-Location RemotionStudio
+          npx tsc --noEmit
+          node --test tests/short-timing.test.mjs
+          Pop-Location
+          Push-Location MotionStudio
+          npx tsc --noEmit
+          Pop-Location
