@@ -1,0 +1,32 @@
+# Publish targets — copy to config/publish-targets.yaml (local, untracked).
+#
+# `course-control publish-bundle` reads this to fill the fields that belong to
+# the channel rather than to a single lesson: platform category, playlist and
+# collection names, and any Bilibili partition id that is not in the built-in
+# map.  A missing file is not an error; the bundle then leaves playlist and
+# collection empty and warns about an unmapped partition.
+
+youtube:
+  category_id: "27"              # 27 = Education, 28 = Science & Technology
+  default_language: en
+  default_audio_language: en
+  # Uncomment entries below (remove `{}` when adding entries):
+  playlists: {}
+  # playlists:
+  #   automotive-aerodynamics:
+  #     id: PLxxxxxxxxxxxxxxxx
+  #     name: Automotive Aerodynamics: Principles to Engineering Practice
+  #   ai-physics-system-engineering:
+  #     id: PLyyyyyyyyyyyyyyyy
+  #     name: AI Infrastructure: Compute, Physics, and Industry
+
+bilibili:
+  copyright: 1                   # 1 = 自制 (original)
+  # Uncomment entries below (remove `{}` when adding entries):
+  partitions: {}
+  # partitions:
+  #   知识 · 科学科普: "201"
+  collections: {}
+  # collections:
+  #   automotive-aerodynamics: 汽车空气动力学：从基本原理到工程实践
+  #   ai-physics-system-engineering: AI时代的基建：算力、物理与工业新浪潮

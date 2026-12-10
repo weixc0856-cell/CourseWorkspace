@@ -612,11 +612,141 @@ def verify_streamlines_continuity() -> tuple[dict[str, dict], list[str]]:
     return facts, checks_passed
 
 
+def verify_euler_equations() -> tuple[dict, list[str]]:
+    """T2-03: Euler momentum equations, Lamb identity, and bumper pressure-gradient scaling."""
+    checks_passed: list[str] = []
+
+    # --- Gate 1: SymPy symbolic verification ---
+    # 1a. Cuboid x-direction pressure balance: F_x / (rho * dV) = -(1/rho) dp/dx
+    px, dp_dx, dx_s, dy_s, dz_s, rho_s = sp.symbols("p dp_dx dx dy dz rho", positive=True)
+    f_net_x = px * dy_s * dz_s - (px + dp_dx * dx_s) * dy_s * dz_s
+    accel_x = sp.simplify(f_net_x / (rho_s * dx_s * dy_s * dz_s))
+    assert_symbolic_zero(accel_x + dp_dx / rho_s, "Euler x-momentum pressure balance")
+
+    # 1b. Lamb's vector identity (Hucho Eqs. 2.23-2.24):
+    #     (v . grad) v == grad(0.5 * |v|^2) - v x (curl v)
+    x, y, z = sp.symbols("x y z", real=True)
+    u = sp.Function("u")(x, y, z)
+    v = sp.Function("v")(x, y, z)
+    w = sp.Function("w")(x, y, z)
+
+    conv_x = u * sp.diff(u, x) + v * sp.diff(u, y) + w * sp.diff(u, z)
+    conv_y = u * sp.diff(v, x) + v * sp.diff(v, y) + w * sp.diff(v, z)
+    conv_z = u * sp.diff(w, x) + v * sp.diff(w, y) + w * sp.diff(w, z)
+
+    half_v2 = sp.Rational(1, 2) * (u ** 2 + v ** 2 + w ** 2)
+    curl_x = sp.diff(w, y) - sp.diff(v, z)
+    curl_y = sp.diff(u, z) - sp.diff(w, x)
+    curl_z = sp.diff(v, x) - sp.diff(u, y)
+
+    # v x curl(v)
+    vxcurl_x = v * curl_z - w * curl_y
+    vxcurl_y = w * curl_x - u * curl_z
+    vxcurl_z = u * curl_y - v * curl_x
+
+    assert_symbolic_zero(sp.simplify(conv_x - (sp.diff(half_v2, x) - vxcurl_x)), "Lamb identity x")
+    assert_symbolic_zero(sp.simplify(conv_y - (sp.diff(half_v2, y) - vxcurl_y)), "Lamb identity y")
+    assert_symbolic_zero(sp.simplify(conv_z - (sp.diff(half_v2, z) - vxcurl_z)), "Lamb identity z")
+    checks_passed.append("gate1_sympy_euler_balance_and_lamb_identity")
+
+    # --- Gate 2: Dimensional consistency ---
+    dim_local_inertia = DIM_DENSITY * (DIM_SPEED / DIM_TIME)
+    dim_conv_inertia = DIM_DENSITY * ((DIM_SPEED ** 2) / DIM_LENGTH)
+    dim_pressure_grad = DIM_PRESSURE / DIM_LENGTH
+    dim_gravity_body = DIM_DENSITY * (DIM_LENGTH / (DIM_TIME ** 2))
+    assert_dim_equal(dim_local_inertia, dim_conv_inertia, "rho*dv/dt == rho*(v.grad)v")
+    assert_dim_equal(dim_conv_inertia, dim_pressure_grad, "rho*(v.grad)v == grad(p)")
+    assert_dim_equal(dim_pressure_grad, dim_gravity_body, "grad(p) == rho*g")
+    checks_passed.append("gate2_dimensional_consistency")
+
+    # --- Gate 3: Independent dual-method numerical check ---
+    # Integrate steady 1D Euler equation rho * u * du/dx = -dp/dx along a
+    # stagnation streamline u(x) = v_cruise * sqrt(1 - x / L) from x=0 to x=L
+    # via trapezoidal quadrature and compare against analytical q_dyn = 0.5*rho*v^2.
+    rho_air = 1.204          # kg/m^3 (20 C, 1 atm)
+    v_cruise = 130.0 / 3.6   # 36.111 m/s
+    q_dyn = 0.5 * rho_air * (v_cruise ** 2)
+    l_stagnation = 0.40      # m
+    n_steps = 4000
+    dx = l_stagnation / n_steps
+    # Finite-difference convective term -rho * u * du/dx integrated numerically
+    xs = [i * dx for i in range(n_steps + 1)]
+    us = [v_cruise * math.sqrt(max(0.0, 1.0 - xi / l_stagnation)) for xi in xs]
+    dp_integrated = 0.0
+    for i in range(n_steps):
+        u_mid = 0.5 * (us[i] + us[i + 1])
+        du_dx = (us[i + 1] - us[i]) / dx
+        dp_integrated += (-rho_air * u_mid * du_dx) * dx
+    assert_rel_close(dp_integrated, q_dyn, tol=1e-4, label="Euler integral vs dynamic pressure")
+
+    dp_dx_num = dp_integrated / l_stagnation
+    a_conv = dp_dx_num / rho_air
+    a_conv_kinematic = (v_cruise ** 2) / (2.0 * l_stagnation)
+    assert_rel_close(a_conv, a_conv_kinematic, tol=1e-4, label="mean convective deceleration")
+    g_grav = 9.81
+    a_in_g = a_conv / g_grav
+    gravity_ratio_pct = (g_grav / a_conv) * 100.0
+    checks_passed.append("gate3_numerical_bumper_stagnation_gradient")
+
+    # --- Gate 4: Physical bounds & sanity checks ---
+    assert_finite_in_range(q_dyn, 700.0, 900.0, "dynamic pressure at 130 km/h")
+    assert_finite_in_range(a_in_g, 100.0, 300.0, "stagnation deceleration in g")
+    assert_finite_in_range(gravity_ratio_pct, 0.0, 1.0, "gravity to pressure ratio %")
+    checks_passed.append("gate4_physical_bounds_within_range")
+
+    facts = {
+        "air_density_20c": {
+            "value": rho_air,
+            "unit": "kg/m^3",
+            "formula": "standard dry air at 20 C, 1 atm",
+            "display_hint": f"{rho_air:.3f} kg/m³",
+            "tts_hint": "one point two zero four kilograms per cubic meter",
+        },
+        "cruise_speed_ms": {
+            "value": round(v_cruise, 2),
+            "unit": "m/s",
+            "formula": "130 / 3.6",
+            "display_hint": f"{v_cruise:.1f} m/s (130 km/h)",
+            "tts_hint": "thirty-six point one meters per second",
+        },
+        "dynamic_pressure_130kmh": {
+            "value": round(q_dyn, 1),
+            "unit": "Pa",
+            "formula": f"0.5 * {rho_air} * {v_cruise:.3f}^2",
+            "display_hint": f"{q_dyn:.1f} Pa",
+            "tts_hint": "seven hundred eighty-five Pascals",
+        },
+        "bumper_pressure_gradient": {
+            "value": round(dp_dx_num, 1),
+            "unit": "Pa/m",
+            "formula": f"q_dyn / {l_stagnation:.2f} m",
+            "display_hint": f"{dp_dx_num:,.1f} Pa/m",
+            "tts_hint": "one thousand nine hundred sixty-two point five Pascals per meter",
+        },
+        "bumper_deceleration_ms2": {
+            "value": round(a_conv, 1),
+            "unit": "m/s^2",
+            "formula": "(dp/dx) / rho = v^2 / (2L)",
+            "display_hint": f"{a_conv:,.1f} m/s² (~{round(a_in_g)} g)",
+            "tts_hint": "one thousand six hundred thirty meters per second squared, about one hundred sixty-six g",
+        },
+        "gravity_to_pressure_ratio_pct": {
+            "value": round(gravity_ratio_pct, 2),
+            "unit": "percent",
+            "formula": f"{g_grav} / {a_conv:.1f} * 100",
+            "display_hint": f"{gravity_ratio_pct:.2f}% (< 1%)",
+            "tts_hint": "zero point six zero percent",
+        },
+    }
+    return facts, checks_passed
+
+
 VERIFIERS = {
     "t1-02-drag-and-power-cube": verify_drag_and_power_cube,
     "t1-05-development-loop": verify_development_loop,
     "t2-01-continuum-kinematics": verify_continuum_kinematics,
     "t2-02-streamlines-continuity": verify_streamlines_continuity,
+    "t2-03-euler-equations": verify_euler_equations,
 }
 
 

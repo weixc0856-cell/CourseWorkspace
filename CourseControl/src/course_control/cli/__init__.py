@@ -33,32 +33,35 @@ from . import (  # noqa: E402,F401
     sound,
 )
 
-# 90 commands in one flat list made the entry point unreadable.  Grouping is
-# presentation only: every command, flag and behaviour stays exactly as it was.
+# Grouping is presentation only: every command, flag and behaviour stays
+# identical while keeping `course-control --help` readable.
 # The audit behind this split was docs/生产复杂度审计.md (archived 2026-11-20).
 _HELP_PANELS: dict[str, str] = {}
 for _panel, _names in {
     "Build & verify": (
-        "build validate verify preflight schemas schemas-v1 contract-v1-validate product-check visual-events visual-events-check short-validate theme-check token-frames-check content-root "
-        "content-audit separation layout-templates layout-validate"
+        "build validate verify preflight checks exception-observe schemas schemas-v1 "
+        "contract-schemas contract-validate contract-v1-validate product-check "
+        "visual-events visual-events-check short-validate theme-check token-frames-check "
+        "content-root content-audit separation layout-templates layout-validate"
     ),
     "Authoring": (
-        "ingest digest brief outline script content-draft author-accept narration-build shot-sheet"
+        "ingest digest book-index brief outline script content-draft author-accept "
+        "narration-build shot-sheet storyboard-page storyboard-review"
     ),
     "Director & design": (
-        "director-plan director-validate direction-validate beats-validate animation-score "
+        "beat-plan director-plan director-validate direction-validate beats-validate animation-score "
         "narrative-validate teaching-qa plan-audit shot-taxonomy grammar-list "
         "production-validate quality-gate reference-compare visual-design deck-compile sound-design"
     ),
     "Produce & deliver": (
         "producer-order producer-run producer-status producer-affected producer-rebuild "
-        "package package-verify release-approve review-status review-decide vendor-check "
+        "package package-verify publish-bundle release-approve review-status review-decide vendor-check "
         "vendor-sync stats config-resolve project-validate project-show artifact-index "
         "run-start run-status quality-diagnose quality-repair-plan quality-regression "
         "quality-certificate release-check build-manifest episode-build lock lock-status"
     ),
     "Render & audio": (
-        "tts-status narrate narration-assets subtitles-build subtitles-rebuild subtitles-retime subtitles-rewrap "
+        "tts-status narrate narration-assets retime subtitles-build subtitles-rebuild subtitles-retime subtitles-rewrap "
         "subtitles-accept burn-subs subtitles-qc audio-plan audio-mix media-qc "
         "quality-report asr-align"
     ),
