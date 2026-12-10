@@ -305,15 +305,15 @@ class TtsService:
                 "VOX_PORT": str(self.port),
             }
         )
-        log = self.log_path.open("a", encoding="utf-8")
-        self._process = subprocess.Popen(
-            [str(python), str(script)],
-            cwd=str(self.runtime_dir),
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        with self.log_path.open("a", encoding="utf-8") as log:
+            self._process = subprocess.Popen(
+                [str(python), str(script)],
+                cwd=str(self.runtime_dir),
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
         if not self._wait_ready(120.0):
             self._stop()
             raise TtsUnavailable(

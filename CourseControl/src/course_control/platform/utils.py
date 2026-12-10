@@ -117,6 +117,7 @@ def run_command(
                 encoding="utf-8",
                 errors="replace",
                 creationflags=NO_CONSOLE,
+                start_new_session=(os.name != "nt"),
             )
             try:
                 exit_code = process.wait(timeout=timeout)

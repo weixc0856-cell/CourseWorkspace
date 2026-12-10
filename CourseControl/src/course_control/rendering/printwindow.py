@@ -102,8 +102,9 @@ class PrintWindowRecorder:
             raise RuntimeError("GetWindowDC failed")
         hdc_mem = gdi32.CreateCompatibleDC(hdc_window)
         hbmp = gdi32.CreateCompatibleBitmap(hdc_window, self.width, self.height)
+        old_bmp = None
         try:
-            gdi32.SelectObject(hdc_mem, hbmp)
+            old_bmp = gdi32.SelectObject(hdc_mem, hbmp)
             if not user32.PrintWindow(self.hwnd, hdc_mem, 2):
                 raise RuntimeError("PrintWindow failed")
             info = _BITMAPINFO()
@@ -127,6 +128,8 @@ class PrintWindowRecorder:
                 raise RuntimeError(f"GetDIBits copied {copied} rows")
             return buffer.raw
         finally:
+            if old_bmp:
+                gdi32.SelectObject(hdc_mem, old_bmp)
             gdi32.DeleteObject(hbmp)
             gdi32.DeleteDC(hdc_mem)
             user32.ReleaseDC(self.hwnd, hdc_window)

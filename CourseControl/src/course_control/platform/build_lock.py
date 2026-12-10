@@ -9,6 +9,8 @@ PID is gone is reclaimed.
 from __future__ import annotations
 
 import os
+import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from course_control.platform.workspace_layout import runtime_root
@@ -64,39 +66,68 @@ class BuildLock:
         self.slug = slug
         self._owned = False
 
-    def acquire(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        for attempt in range(2):
+    def _try_create(self) -> bool:
+        payload = f"{os.getpid()}\n{datetime.now(timezone.utc).isoformat(timespec='seconds')}\n"
+        tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            with tmp.open("w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
             try:
-                descriptor = os.open(
-                    self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644
-                )
+                os.link(tmp, self.path)
+                return True
             except FileExistsError:
+                return False
+            except OSError:
                 try:
-                    content = self.path.read_text(encoding="utf-8").strip().splitlines()
-                    pid = int(content[0]) if content else 0
-                except (OSError, ValueError):
-                    pid = 0
-                if pid and _pid_alive(pid):
-                    raise BuildLockError(
-                        f"another build is already running for {self.slug} (pid {pid})"
+                    descriptor = os.open(
+                        self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644
                     )
-                # Stale lock: remove and retry once.
-                try:
-                    self.path.unlink()
-                except FileNotFoundError:
-                    pass
-                if attempt == 0:
-                    continue
-                raise BuildLockError(f"cannot acquire build lock: {self.path}")
-            else:
+                except FileExistsError:
+                    return False
                 with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                    handle.write(f"{os.getpid()}\n")
-                    handle.write(datetime.now(timezone.utc).isoformat(timespec="seconds") + "\n")
+                    handle.write(payload)
                     handle.flush()
                     os.fsync(handle.fileno())
+                return True
+        finally:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def acquire(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for attempt in range(3):
+            if self._try_create():
                 self._owned = True
                 return
+            try:
+                raw = self.path.read_text(encoding="utf-8")
+                content = raw.strip().splitlines()
+                pid = int(content[0]) if content else 0
+            except (OSError, ValueError):
+                pid = 0
+            if pid and _pid_alive(pid):
+                raise BuildLockError(
+                    f"another build is already running for {self.slug} (pid {pid})"
+                )
+            # Avoid reclaiming a brand-new 0-byte lock still being populated.
+            if pid == 0:
+                try:
+                    if (time.time() - self.path.stat().st_mtime) < 2.0 and self.path.stat().st_size == 0:
+                        time.sleep(0.1)
+                        continue
+                except OSError:
+                    continue
+            # Stale lock: remove and retry.
+            try:
+                self.path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
         raise BuildLockError(f"cannot acquire build lock: {self.path}")
 
     def release(self) -> None:
