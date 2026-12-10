@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ALLOWED_ENGINES = {"BLENDER_EEVEE", "CYCLES", "BLENDER_WORKBENCH"}
 ALLOWED_FORMATS = {"png", "mp4"}
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-CONTENT_ROOT = os.environ.get("COURSE_CONTENT_ROOT")
+CONTENT_ROOT = os.environ.get("COURSEWORKSPACE_CONTENT_ROOT") or os.environ.get("COURSE_CONTENT_ROOT")
 
 
 def resolve_build_path(value):
@@ -184,15 +184,22 @@ def configure_scene(task):
         scene.cycles.samples = task["samples"]
         if task.get("device", "CPU") == "GPU":
             prefs = bpy.context.preferences.addons["cycles"].preferences
-            prefs.compute_device_type = "ONEAPI"
-            prefs.get_devices()
-            for device in prefs.devices:
-                device.use = device.type == "ONEAPI"
-            scene.cycles.device = "GPU"
-            enabled = [d.name for d in prefs.devices if d.use]
-            print(f"BLENDER_TASK_DEVICES {enabled}")
+            enabled = []
+            for backend in ("OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"):
+                try:
+                    prefs.compute_device_type = backend
+                    prefs.get_devices()
+                except Exception:
+                    continue
+                for device in prefs.devices:
+                    device.use = device.type == backend
+                enabled = [d.name for d in prefs.devices if d.use]
+                if enabled:
+                    print(f"BLENDER_TASK_DEVICES backend={backend} {enabled}")
+                    break
             if not enabled:
-                fail("Cycles GPU requested but no ONEAPI device is enabled")
+                fail("Cycles GPU requested but no compatible GPU device is enabled")
+            scene.cycles.device = "GPU"
         else:
             scene.cycles.device = "CPU"
     elif engine == "BLENDER_EEVEE":

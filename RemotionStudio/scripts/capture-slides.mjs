@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {contentRoot} from './content-root.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDir, '..');
@@ -32,7 +33,7 @@ if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lesson)) {
 
 const baseUrl = args['base-url'] ?? 'http://localhost:8081';
 const urlOverride = args.url ?? null;
-const outDir = path.resolve(args.out ?? path.join(workspaceRoot, 'build', lesson, 'slides'));
+const outDir = path.resolve(args.out ?? path.join(contentRoot(workspaceRoot), 'build', lesson, 'slides'));
 const maxPages = args.max ? Number(args.max) : null;
 const slidesPath = args.slides ? path.resolve(args.slides) : null;
 const preferredChannel = args.channel ?? 'chrome';

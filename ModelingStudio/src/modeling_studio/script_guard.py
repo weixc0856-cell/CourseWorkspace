@@ -9,6 +9,7 @@ FORBIDDEN_NAMES = {
     "eval",
     "exec",
     "compile",
+    "breakpoint",
     "__import__",
     "input",
     "getattr",
@@ -26,8 +27,22 @@ FORBIDDEN_ATTR_PREFIXES = (
     "bpy.ops.script",
     "bpy.ops.preferences",
     "bpy.data.libraries",
+    "bpy.data.images.load",
+    "bpy.app.driver_namespace",
     "bpy.utils",
 )
+# Block dangerous Blender namespaces even when accessed via an aliased binding
+# (e.g. `import bpy as b; b.ops.wm...` or `o = bpy.ops; o.wm...`).
+FORBIDDEN_ATTR_NAMES = {
+    "wm",
+    "export_scene",
+    "import_scene",
+    "script",
+    "preferences",
+    "libraries",
+    "driver_namespace",
+    "utils",
+}
 MAX_LINES = 500
 MAX_BYTES = 80_000
 
@@ -75,11 +90,15 @@ def guard_script(code: str) -> None:
                 root = alias.name.split(".")[0]
                 if root not in ALLOWED_IMPORTS:
                     raise ScriptRejected(f"import not allowed: {alias.name}")
+                if root == "bpy" and alias.asname and alias.asname != "bpy":
+                    raise ScriptRejected(f"aliasing bpy is not allowed: {alias.asname}")
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             root = module.split(".")[0]
             if node.level != 0 or root not in ALLOWED_IMPORTS:
                 raise ScriptRejected(f"import not allowed: from {module}")
+            if root == "bpy":
+                raise ScriptRejected(f"from-import on bpy is not allowed: from {module}")
         elif isinstance(node, ast.Name):
             if node.id in FORBIDDEN_NAMES:
                 raise ScriptRejected(f"forbidden name: {node.id}")
@@ -88,6 +107,8 @@ def guard_script(code: str) -> None:
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("__"):
                 raise ScriptRejected(f"dunder attribute not allowed: {node.attr}")
+            if node.attr in FORBIDDEN_ATTR_NAMES:
+                raise ScriptRejected(f"forbidden Blender API attribute: {node.attr}")
             chain = _chain(node)
             for prefix in FORBIDDEN_ATTR_PREFIXES:
                 if chain == prefix or chain.startswith(prefix + "."):

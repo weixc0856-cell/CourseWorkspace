@@ -101,17 +101,21 @@ fs.writeFileSync(htmlPath, doc, 'utf8');
 const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
-const page = await browser.newPage({viewport: {width: 2200, height: 1000}, deviceScaleFactor: 1});
-await page.goto(`file:///${htmlPath.replaceAll('\\', '/')}`);
-await page.waitForTimeout(400);
-const box = await page.locator('#formula').boundingBox();
-if (!box || box.width < 4 || box.height < 4) {
+let box;
+try {
+  const page = await browser.newPage({viewport: {width: 2200, height: 1000}, deviceScaleFactor: 1});
+  await page.goto(`file:///${htmlPath.replaceAll('\\', '/')}`, {waitUntil: 'load'});
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(100);
+  box = await page.locator('#formula').boundingBox();
+  if (!box || box.width < 4 || box.height < 4) {
+    console.error('rendered formula has an empty bounding box');
+    process.exit(1);
+  }
+  await page.locator('#formula').screenshot({path: pngPath, omitBackground: true});
+} finally {
   await browser.close();
-  console.error('rendered formula has an empty bounding box');
-  process.exit(1);
 }
-await page.locator('#formula').screenshot({path: pngPath, omitBackground: true});
-await browser.close();
 
 const result = {
   formula_id: spec.formula_id ?? null,

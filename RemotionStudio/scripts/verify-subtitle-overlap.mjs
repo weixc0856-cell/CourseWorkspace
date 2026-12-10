@@ -25,7 +25,7 @@ let failures = 0;
 try {
   const page = await browser.newPage({viewport: {width: 1920, height: 1080}, deviceScaleFactor: 1});
   const response = await page.goto(url, {waitUntil: 'networkidle', timeout: 60000});
-  if (!response || !response.ok()) throw new Error(`page load failed: ${response?.status}`);
+  if (!response || !response.ok()) throw new Error(`page load failed: ${response?.status()}`);
   await page.waitForFunction(() => Boolean(window.Reveal?.isReady?.()), null, {timeout: 30000});
   await page.addStyleTag({content: '.reveal .controls, .reveal .progress, .reveal .slide-number { display: none !important; } .reveal .slides section { transition: none !important; }'});
   await page.evaluate(async () => {

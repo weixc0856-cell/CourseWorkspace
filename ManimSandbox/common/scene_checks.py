@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 from itertools import combinations
 
-from manim import ScreenRectangle, Text, config
+from manim import MarkupText, MathTex, ScreenRectangle, Tex, Text, config
+
+_TEXT_TYPES = (Text, MarkupText, Tex, MathTex)
 
 
 def _visible(mobject) -> bool:
@@ -19,8 +21,9 @@ def _visible(mobject) -> bool:
 
 
 def _texts(mobject):
-    if isinstance(mobject, Text) and _visible(mobject):
+    if isinstance(mobject, _TEXT_TYPES) and _visible(mobject):
         yield mobject
+        return
     for child in getattr(mobject, "submobjects", ()):
         yield from _texts(child)
 

@@ -30,8 +30,9 @@ if (chunkSeconds > 0) {
   for (let start = 0; start < total; start += chunkFrames) {
     const frames = Math.min(chunkFrames, total - start);
     const part = path.join(path.dirname(out), `${base}.part${String(parts.length).padStart(3, '0')}.mp4`);
-    const args = [process.argv[1], dir, '--fps', String(fps), '--size', `${W}x${H}`,
+    const args = [process.argv[1], dir, '--page', String(page_), '--fps', String(fps), '--size', `${W}x${H}`,
       '--out', part, '--start', String(start), '--frames', String(frames)];
+    if (sel) args.push('--selector', String(sel));
     if (jpeg) args.push('--jpeg');
     if (argv.includes('--gpu')) args.push('--gpu');
     const res = spawnSync(process.execPath, args, { stdio: 'inherit' });
@@ -58,8 +59,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
 const server = http.createServer((req, res) => {
-  const p = path.join(dir, decodeURIComponent(req.url.split('?')[0]));
-  if (!p.startsWith(dir) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
+  const cleanUrl = decodeURIComponent((req.url || '/').split('?')[0]);
+  const p = path.resolve(dir, '.' + cleanUrl);
+  const dirPrefix = dir.endsWith(path.sep) ? dir : dir + path.sep;
+  if ((p !== dir && !p.startsWith(dirPrefix)) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': types[path.extname(p).toLowerCase()] || 'application/octet-stream' });
   fs.createReadStream(p).pipe(res);
 });
@@ -74,44 +77,66 @@ const gpu = argv.includes('--gpu');
 const glArgs = gpu
   ? ['--ignore-gpu-blocklist', '--enable-gpu']
   : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-let browser, page, lib;
-try { lib = await load('playwright'); } catch { lib = null; }
-if (lib) {
-  browser = await lib.chromium.launch({ args: glArgs });   // launch errors (missing system libs) surface here
-  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
-} else {
-  const puppeteer = (await load('puppeteer')).default;      // throws if neither is installed
-  browser = await puppeteer.launch({ args: glArgs });
-  page = await browser.newPage(); await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
-}
+let browser = null;
+let page = null;
+let lib = null;
 const errors = [];
-page.on('pageerror', e => errors.push(String(e)));
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-await page.goto(url);
-await page.waitForFunction(() => window.READY === true && typeof window.seek === 'function', null, { timeout: 120000 });
-const dur = +opt('dur', 0) || await page.evaluate(() => window.DUR || 0);
-if (!dur) throw new Error('give --dur or set window.DUR');
-const start = +opt('start', 0), total = +opt('frames', 0) || Math.round(dur * fps) - start;
+let ffCode = 0;
+try {
+  try { lib = await load('playwright'); } catch { lib = null; }
+  if (lib) {
+    browser = await lib.chromium.launch({ args: glArgs });   // launch errors (missing system libs) surface here
+    page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  } else {
+    const puppeteer = (await load('puppeteer')).default;      // throws if neither is installed
+    browser = await puppeteer.launch({ args: glArgs });
+    page = await browser.newPage(); await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
+  }
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url);
+  await page.waitForFunction(() => window.READY === true && typeof window.seek === 'function', null, { timeout: 120000 });
+  const start = +opt('start', 0);
+  const explicitFrames = +opt('frames', 0);
+  const dur = +opt('dur', 0) || await page.evaluate(() => window.DUR || 0);
+  if (!explicitFrames && !dur) throw new Error('give --dur, --frames, or set window.DUR');
+  const total = explicitFrames || Math.round(dur * fps) - start;
 
-fs.mkdirSync(path.dirname(out), { recursive: true });
-// JPEG frames arrive as full-range yuvj420p; convert to limited range so the
-// encode stays plain yuv420p (QC and downstream burns expect tv range).
-const ffIn = ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-'];
-const ffRange = jpeg ? ['-vf', 'scale=in_range=pc:out_range=tv', '-color_range', 'tv'] : [];
-const ff = spawn('ffmpeg', [...ffIn, ...ffRange,
-  '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'medium', '-movflags', '+faststart', '-an', out],
-  { stdio: ['pipe', 'inherit', 'inherit'] });
-const target = sel ? await page.$(sel) : page;
-const t0 = Date.now();
-for (let i = start; i < start + total; i++) {
-  await page.evaluate(async t => { await window.seek(t); }, i / fps);
-  const buf = await target.screenshot(jpeg ? { type: 'jpeg', quality: 95 } : { type: 'png' });
-  if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
-  if (errors.length) { console.error('page error at frame', i, errors); break; }
-  if ((i - start) % fps === 0) process.stdout.write(`\rframe ${i - start + 1}/${total}  ${((Date.now() - t0) / (i - start + 1)).toFixed(0)} ms/frame`);
+  const target = sel ? await page.$(sel) : page;
+  if (!target) throw new Error(`selector did not match any element: ${sel}`);
+
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  // JPEG frames arrive as full-range yuvj420p; convert to limited range so the
+  // encode stays plain yuv420p (QC and downstream burns expect tv range).
+  const ffIn = ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-'];
+  const ffRange = jpeg ? ['-vf', 'scale=in_range=pc:out_range=tv', '-color_range', 'tv'] : [];
+  const ff = spawn('ffmpeg', [...ffIn, ...ffRange,
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'medium', '-movflags', '+faststart', '-an', out],
+    { stdio: ['pipe', 'inherit', 'inherit'] });
+  const ffClosed = new Promise((resolve, reject) => {
+    ff.on('error', reject);
+    ff.on('close', resolve);
+  });
+  const t0 = Date.now();
+  try {
+    for (let i = start; i < start + total; i++) {
+      await page.evaluate(async t => { await window.seek(t); }, i / fps);
+      const buf = await target.screenshot(jpeg ? { type: 'jpeg', quality: 95 } : { type: 'png' });
+      if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
+      if (errors.length) { console.error('page error at frame', i, errors); break; }
+      if ((i - start) % fps === 0) process.stdout.write(`\rframe ${i - start + 1}/${total}  ${((Date.now() - t0) / (i - start + 1)).toFixed(0)} ms/frame`);
+    }
+  } finally {
+    ff.stdin.end();
+  }
+  ffCode = await ffClosed;
+} finally {
+  if (browser) await browser.close().catch(() => {});
+  server.close();
 }
-ff.stdin.end();
-await new Promise(r => ff.on('close', r));
-await browser.close(); server.close();
+if (ffCode !== 0) {
+  console.error(`\nffmpeg failed with exit code ${ffCode}`);
+  process.exit(ffCode || 1);
+}
 console.log(`\nwrote ${out}`);
 if (errors.length) process.exit(1);
