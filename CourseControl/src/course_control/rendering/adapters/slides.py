@@ -59,8 +59,18 @@ def _make_handler(workspace: Path, lessons: Path, log_handle):
                 base = lessons.parent / "build"
                 tail = rel[len("build"):].lstrip("/")
             elif rel == "CourseSlides" or rel.startswith("CourseSlides/"):
-                base = workspace if (workspace / "CourseSlides").is_dir() else repo_workspace
-                tail = rel
+                if (workspace / "CourseSlides").is_dir():
+                    base = workspace
+                    tail = rel
+                elif (repo_workspace / "CourseSlides").is_dir():
+                    base = repo_workspace
+                    tail = rel
+                elif (lessons.parent / "build" / "node_modules" / "reveal.js").is_dir():
+                    base = lessons.parent / "build"
+                    tail = rel[len("CourseSlides"):].lstrip("/")
+                else:
+                    base = repo_workspace
+                    tail = rel
             else:
                 base = workspace if (workspace / rel.split("/")[0]).exists() else repo_workspace
                 tail = rel

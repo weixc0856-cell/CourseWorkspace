@@ -356,7 +356,9 @@ def load_config(path: Path | None = None) -> WorkflowConfig:
         config = WorkflowConfig.model_validate(data)
     except ValidationError as exc:
         raise ConfigError(f"{config_path} does not match workflow config: {exc}") from exc
-    # Validate the Blender path early; model paths are checked when a stage starts.
+    # Validate the Blender path early; local server binary is only required
+    # when not running exclusively on Claude Code.
     _require_path(config.blender.executable, "blender.executable")
-    _require_path(config.server.executable, "server.executable")
+    if config.backend != "claude_code":
+        _require_path(config.server.executable, "server.executable")
     return config

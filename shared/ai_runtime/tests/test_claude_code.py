@@ -50,6 +50,7 @@ class ClaudeCodeTest(unittest.TestCase):
         def fake_run(command, **kwargs):
             captured["command"] = command
             captured["env"] = kwargs["env"]
+            captured["input"] = kwargs.get("input")
             return SimpleNamespace(returncode=0, stdout=payload('{"ok": true}'), stderr="")
 
         with patch("ai_runtime.claude_code.subprocess.run", side_effect=fake_run):
@@ -62,6 +63,8 @@ class ClaudeCodeTest(unittest.TestCase):
         self.assertEqual(result.usage["num_turns"], 1)
         self.assertIn("--tools=", captured["command"])
         self.assertIn("--append-system-prompt", captured["command"])
+        self.assertNotIn("do the task", captured["command"])
+        self.assertEqual(captured["input"], "do the task")
         self.assertEqual(captured["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:15721")
 
     def test_agent_mode_uses_allowed_tools(self):

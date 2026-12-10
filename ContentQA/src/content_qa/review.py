@@ -230,9 +230,10 @@ def run_review(
             task_id=task_id,
             task_type="contentqa.review",
             assigned_model=config.model.model,
+            provider="claude_code" if config.backend == "claude_code" else "remote",
             status="running",
             input_artifacts=["slides.md", "lecture_notes.md"],
-            output_artifacts=["build/<lesson>/review/review.json"],
+            output_artifacts=[f"build/{lesson}/review/review.json"],
             context_budget=budget_report.as_dict(),
             timeout_s=config.model.timeout_s,
         )

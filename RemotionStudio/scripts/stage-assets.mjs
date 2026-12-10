@@ -12,8 +12,14 @@ const parseArgs = (argv) => {
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (!token.startsWith('--')) continue;
-    result[token.slice(2)] = argv[i + 1];
-    i += 1;
+    const key = token.slice(2);
+    const next = argv[i + 1];
+    if (next === undefined || next.startsWith('--')) {
+      result[key] = 'true';
+    } else {
+      result[key] = next;
+      i += 1;
+    }
   }
   return result;
 };
@@ -24,6 +30,10 @@ const timeline = timelinePath ? JSON.parse(await readFile(timelinePath, 'utf8'))
 const lesson = args.lesson ?? timeline?.lesson_id;
 if (!lesson) {
   console.error('ERROR: --lesson <slug> or --timeline <timeline.spec.json> is required');
+  process.exit(2);
+}
+if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(lesson) || lesson.includes('..')) {
+  console.error(`ERROR: invalid lesson slug: ${lesson}`);
   process.exit(2);
 }
 
@@ -84,20 +94,34 @@ if (args.clean === 'true' || args.clean === '') {
 await rm(stagingDir, {recursive: true, force: true});
 await mkdir(stagingDir, {recursive: true});
 
+const safeTargetIn = (rootDir, relPath) => {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolved = path.resolve(resolvedRoot, relPath);
+  const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+  if (resolved !== resolvedRoot && !resolved.startsWith(prefix)) {
+    throw new Error(`refusing to stage outside staging dir: ${relPath}`);
+  }
+  return resolved;
+};
+
 const pairs = [];
 if (manifestFiles) {
   for (const item of manifestFiles) {
     pairs.push({
       from: path.resolve(contentRootPath, item.from),
-      to: path.join(stagingDir, item.to),
+      to: safeTargetIn(stagingDir, item.to),
       label: item.from,
     });
   }
 } else {
   for (const source of sources) {
+    const fromPath = path.isAbsolute(source) ? source : path.join(buildRoot, source);
+    const relTarget = path.isAbsolute(source)
+      ? path.join('_external', path.basename(source))
+      : source;
     pairs.push({
-      from: path.isAbsolute(source) ? source : path.join(buildRoot, source),
-      to: path.join(stagingDir, source),
+      from: fromPath,
+      to: safeTargetIn(stagingDir, relTarget),
       label: source,
     });
   }

@@ -158,6 +158,10 @@ def check_and_ensure_junction(workspace: Optional[Path] = None) -> tuple[bool, s
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--content-root"]:
+        print(get_content_root())
+        sys.exit(0)
+
     ws = get_workspace_root()
     cr = get_content_root(ws)
     print(f"Workspace Root: {ws}")

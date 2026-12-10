@@ -33,10 +33,11 @@ def pid_alive(pid: int) -> bool:
 
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
         STILL_ACTIVE = 259
-        kernel32 = ctypes.windll.kernel32
+        ERROR_ACCESS_DENIED = 5
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
-            return False
+            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
         try:
             code = ctypes.c_ulong()
             if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
@@ -113,30 +114,59 @@ class FileLock:
 
     def is_stale(self, info: LockInfo | None) -> bool:
         if info is None:
+            # Guard against a racing creator that has not finished writing yet.
+            try:
+                age = time.time() - self.path.stat().st_mtime
+                if age < 2.0 and self.path.stat().st_size == 0:
+                    return False
+            except OSError:
+                pass
             return True
         if not pid_alive(info.pid):
             return True
         return (time.time() - info.acquired_at) > self.stale_after_s
+
+    def _create_atomically(self, info: LockInfo) -> bool:
+        """Write metadata to a private temp file and link it into ``self.path``.
+
+        Because the file is populated before becoming visible at ``self.path``,
+        a concurrent reader never sees a half-written or 0-byte lock file.
+        Falls back to O_CREAT|O_EXCL when hardlinks are unsupported.
+        """
+        payload = json.dumps(info.to_dict())
+        tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            with tmp.open("w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.link(tmp, self.path)
+                return True
+            except FileExistsError:
+                return False
+            except OSError:
+                # Fallback for filesystems that disallow hard links.
+                try:
+                    fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+                except FileExistsError:
+                    return False
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                return True
+        finally:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     # -- acquire / release ---------------------------------------------
     def acquire(self) -> "FileLock":
         deadline = time.monotonic() + self.timeout_s
         self.path.parent.mkdir(parents=True, exist_ok=True)
         while True:
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-            except FileExistsError:
-                info = self.read()
-                if self.is_stale(info):
-                    self._remove_if_unchanged(info)
-                    continue
-                if time.monotonic() >= deadline:
-                    holder = f"pid={info.pid} task={info.task_id}" if info else "unknown"
-                    raise LockTimeout(
-                        f"timed out after {self.timeout_s:.0f}s waiting for {self.path} ({holder})"
-                    )
-                time.sleep(self.poll_s)
-                continue
             info = LockInfo(
                 pid=os.getpid(),
                 task_id=self.task_id,
@@ -144,12 +174,19 @@ class FileLock:
                 created_at=_now(),
                 acquired_at=time.time(),
             )
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(info.to_dict(), handle)
-                handle.flush()
-                os.fsync(handle.fileno())
-            self._held = True
-            return self
+            if self._create_atomically(info):
+                self._held = True
+                return self
+            existing = self.read()
+            if self.is_stale(existing):
+                self._remove_if_unchanged(existing)
+                continue
+            if time.monotonic() >= deadline:
+                holder = f"pid={existing.pid} task={existing.task_id}" if existing else "unknown"
+                raise LockTimeout(
+                    f"timed out after {self.timeout_s:.0f}s waiting for {self.path} ({holder})"
+                )
+            time.sleep(self.poll_s)
 
     def _remove_if_unchanged(self, info: LockInfo | None) -> None:
         current = self.read()
@@ -170,10 +207,16 @@ class FileLock:
             return
         current = self.read()
         if current is not None and current.pid == os.getpid() and current.task_id == self.task_id:
-            try:
-                self.path.unlink()
-            except FileNotFoundError:
-                pass
+            for _ in range(3):
+                try:
+                    self.path.unlink()
+                    break
+                except FileNotFoundError:
+                    break
+                except PermissionError:
+                    time.sleep(0.05)
+                except OSError:
+                    break
         self._held = False
 
     def __enter__(self) -> "FileLock":

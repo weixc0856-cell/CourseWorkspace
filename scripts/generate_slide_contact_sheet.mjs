@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '../RemotionStudio/node_modules/playwright/index.mjs';
+import { contentRoot as resolveContentRoot } from '../RemotionStudio/scripts/content-root.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const contentRoot = path.resolve('D:/CourseContent');
-const lessonSlug = 't1-01-why-aerodynamics';
+const workspaceRoot = path.resolve(__dirname, '..');
+const contentRoot = resolveContentRoot(workspaceRoot);
+const lessonSlug = process.argv[2] || 't1-01-why-aerodynamics';
 const buildDir = path.join(contentRoot, 'build', lessonSlug);
 const slidesOutDir = path.join(buildDir, 'slides');
 const htmlFile = path.join(buildDir, 'index.html');

@@ -2,6 +2,14 @@
 """Generate skeleton episode cards for AI Physics & System Engineering shorts series."""
 
 import os
+import sys
+from pathlib import Path
+
+WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
+
+from scripts.resolve_paths import get_content_root
 
 episodes_data = [
     ('EP01', 'S1', '单卡物理墙（芯片与访存瓶颈）', 'CPU 为什么卡死在 5 GHz？', '功耗立方律与硅基散热的热阻天花板', '待重做'),
@@ -42,7 +50,13 @@ episodes_data = [
     ('EP36', 'S6', '世界模型与科学计算（跨界桥梁：通向物理与 CFD）', 'AI + CFD 终极边界：AI 能取代传统流体仿真求解器吗？', '高雷诺数湍流、激波捕捉与工程适航认证下传统求解器的不可替代性（收官引流主课）', '蓝图就绪')
 ]
 
-out_dir = r"D:\CourseContent\runtime\course-content\ai-physics-system-engineering\episodes"
+out_dir = str(
+    get_content_root(WORKSPACE_ROOT)
+    / "runtime"
+    / "course-content"
+    / "ai-physics-system-engineering"
+    / "episodes"
+)
 os.makedirs(out_dir, exist_ok=True)
 
 created = 0

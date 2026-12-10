@@ -1,7 +1,7 @@
 # CourseWorkspace 课程生产工作区
 
 
-> **2026-11-18 状态**：CourseControl 942 用例通过 / 9 跳过；`check.ps1` 在隔离的开发内容根运行并打印 `check ok`（51 项，0 失败，0 内容异常）。仓库是**平台管线**；课程的计划、卡片、Claim 索引、声线与禁用词在内容根的 `projects/<course_id>/project.yaml`（ProjectSpec `production.course`），课程链先读它。T1-01 已按 Hucho 5th ed. Ch.1 §1.1 重定范围（D-113），旧 Ch.3 能量主题的 Claim 与内容已退役归档；当前是「定义/研究/合同就绪、内容未生产」。生产检查（`release-check`、`release-approve`、`package`、`package-verify`）必须显式指定生产内容根。
+> **2026-12-10 状态**：7 套 Python 单元测试共 1,391 用例（含 `CourseControl`、`ModelingStudio`、`ContentQA`、`ManimSandbox`、`KnowledgeStudio`、`ReviewRunner`、`shared/ai_runtime`）+ Remotion/Motion TypeScript 类型检查与 `short-timing` 单测；`check_docs.py`、`check_paths.py`、`theme-check`、`separation` 全部纳入回归基线。仓库是**平台管线**；课程的计划、卡片、Claim 索引、声线与禁用词在内容根的 `projects/<course_id>/project.yaml`（ProjectSpec `production.course`），课程链先读它。生产检查（`release-check`、`release-approve`、`package`、`package-verify`）必须显式指定生产内容根。
 把人工撰写的课程内容转换成带动画与三维场景的成片视频，并在每一步留下可核验的证据。
 
 - **文档索引**：[docs/README.md](docs/README.md)
@@ -11,7 +11,7 @@
 - **决策记录**：[docs/DECISIONS.md](docs/DECISIONS.md)
 - **需求映射**：[docs/TRACEABILITY.md](docs/TRACEABILITY.md)
 - **Claude Code 入口**：[CLAUDE.md](CLAUDE.md)
-- **CI**：[Windows 回归](.github/workflows/check.yml)，运行六套单测与文档检查
+- **CI**：[Windows 回归](.github/workflows/check.yml)，运行 7 套 Python 单测、Node 类型检查与单测、文档/路径/主题一致性检查
 - **质量基准**：[docs/知识视频质量基准.md](docs/知识视频质量基准.md)
 - **资料采集**：[docs/资料采集与预处理.md](docs/资料采集与预处理.md)
 
@@ -137,13 +137,13 @@ Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` �
 | 回归与证书 | `quality-regression` / `quality-certificate` | `regression.json`、`certificate.json` |
 | 知识概念层 | `knowledge-studio knowledge-ir-validate` / `curriculum-validate` | `knowledge-ir`、`curriculum` 契约 |
 
-这些命令当前不被构建流水线读取；契约见 `docs/v2/m0/DATA_CONTRACTS_V2.md`，执行状态见 `docs/v2/m0/EXECUTION_PLAN.md`。
+这些命令当前不被构建流水线默认调用；契约定义由 `CourseControl` / `KnowledgeStudio` 模型导出至 `shared/schemas/`。
 
 ## 内容形态与音频
 
 - **科普视频**（单篇论文讲解、技术拆解）：允许低音量 BGM；默认 Serenity / Schubert，高潮段可短暂使用 We Never；
 - **正式课程**（书章节、MIT/Stanford/高校或机构课程解读、二次录制）：不使用 BGM，旁白 + 静默为准；
-- **新闻/资讯**：不使用 BGM。
+- **新闻/资讯**：按 D-096/D-097 不再一刀切禁用 BGM，遵循声音导演层按集配置。
 
 详见 [声音导演层 §8](docs/声音导演层.md)；曲目、许可与试听见 [音乐资产盘点](docs/音乐资产盘点.md)。
 
@@ -164,7 +164,7 @@ Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` �
 | `ModelingStudio/` | 图片 → Blender 模型 | `workspace/jobs/<job>/` | 否（内部能力） |
 | `ContentQA/` | 内容审查（默认 Claude Code，API 可选） | `build/<slug>/review/` | 否（内部能力） |
 | `KnowledgeStudio/` | 教材拆页、目录校准、按页检索与引用 | `knowledge/` 与 Docling 资料区（本地，不入库） | 否（内部能力） |
-| `CourseDemo/` | VS Code 会话驱动扩展 | `vscode-result.json` | 否（内部能力） |
+| `ReviewRunner/` | 独立代码与内容复核执行器（支持跨模型审查） | 复核报告 | 否（内部能力） |
 | `shared/ai_runtime/` | 跨进程锁、服务生命周期、任务记录、上下文预算 | `runtime/` | 支撑 |
 | `shared/scene_expr/` | 受限表达式：AST 白名单 + 解释器 | — | 支撑 |
 | `shared/schemas/` | JSON Schema | — | 支撑 |

@@ -14,7 +14,7 @@ from . import index as index_mod
 from .extract import sha256_text
 from .models import Citation, Excerpt, RetrievalResult
 
-ASCII_TERM = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
+ASCII_TERM = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-]{1,}")
 CJK_RUN = re.compile(r"[一-鿿]{2,}")
 SENTENCE_END = re.compile(r"[。！？.!?]\s")
 

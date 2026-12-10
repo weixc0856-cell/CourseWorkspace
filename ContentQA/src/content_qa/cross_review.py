@@ -29,11 +29,16 @@ ALIGN_THRESHOLD = 0.70
 
 
 def _tokens(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
+    """Tokenize Latin words/numbers and CJK characters so Chinese claims align accurately."""
+    return re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]", text.lower())
 
 
 def _similarity(left: str, right: str) -> float:
-    return difflib.SequenceMatcher(None, _tokens(left), _tokens(right)).ratio()
+    left_tokens = _tokens(left)
+    right_tokens = _tokens(right)
+    if not left_tokens or not right_tokens:
+        return 0.0
+    return difflib.SequenceMatcher(None, left_tokens, right_tokens).ratio()
 
 
 def align_claims(
@@ -126,7 +131,7 @@ def run_cross_review(
             problems.extend(f"A: {item}" for item in evidence_problems(a_claim, source_ids))
         if b_claim is not None:
             problems.extend(f"B: {item}" for item in evidence_problems(b_claim, source_ids))
-        if b_claim is None:
+        if a_claim is None or b_claim is None:
             problems.append("not independently reviewed")
         status, risk, reasons = decide(
             a_claim.review_status if a_claim else None,

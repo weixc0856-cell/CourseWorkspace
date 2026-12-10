@@ -14,9 +14,11 @@ Enforces:
 
 from __future__ import annotations
 
+import math
 import re
+from collections import Counter
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -44,6 +46,8 @@ FLUFF_PATTERNS = [
 
 
 class CourseQAGate:
+    DUPLICATE_SIM_THRESHOLD = 0.82
+
     def __init__(self):
         pass
 
@@ -62,6 +66,50 @@ class CourseQAGate:
             matches = re.findall(pat, lower_text)
             fluff_hits += len(matches) * 6
         return fluff_hits / total_words
+
+    def _cosine_similarity(self, text_a: str, text_b: str) -> float:
+        tokens_a = re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]", text_a.lower())
+        tokens_b = re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]", text_b.lower())
+        if not tokens_a or not tokens_b:
+            return 0.0
+        ca = Counter(tokens_a)
+        cb = Counter(tokens_b)
+        dot = sum(ca[k] * cb[k] for k in ca.keys() & cb.keys())
+        norm_a = math.sqrt(sum(v * v for v in ca.values()))
+        norm_b = math.sqrt(sum(v * v for v in cb.values()))
+        return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
+
+    def evaluate_duplication(self, text: str, history_corpus: Optional[List[str]]) -> float:
+        if not history_corpus:
+            return 0.0
+        return max(
+            (self._cosine_similarity(text, prior) for prior in history_corpus),
+            default=0.0,
+        )
+
+    def verify_latex_symbols(
+        self,
+        text: str,
+        symbol_registry: Optional[Dict[str, str]] = None,
+    ) -> List[str]:
+        """Check LaTeX math spans for unbalanced delimiters and unregistered symbols."""
+        errors: List[str] = []
+        # Detect stray unclosed single-$ math delimiters outside code fences
+        stripped = re.sub(r"```[\s\S]*?```", "", text)
+        stripped = re.sub(r"\$\$[\s\S]*?\$\$", "", stripped)
+        inline_dollars = len(re.findall(r"(?<!\\)\$", stripped))
+        if inline_dollars % 2 != 0:
+            errors.append("Unbalanced inline LaTeX '$' delimiter")
+        if symbol_registry:
+            registered = set(symbol_registry.keys())
+            for match in re.finditer(r"(?<!\\)\$([^$]+)\$", stripped):
+                expr = match.group(1)
+                for sym in re.findall(r"\\[A-Za-z]+|[A-Za-z]_[A-Za-z0-9{}]+", expr):
+                    if sym in {"\\frac", "\\text", "\\cdot", "\\times", "\\sqrt", "\\partial", "\\nabla", "\\infty", "\\approx", "\\le", "\\ge", "\\to", "\\quad", "\\left", "\\right", "\\mathrm", "\\mathbf", "\\vec"}:
+                        continue
+                    if sym not in registered:
+                        errors.append(f"Unregistered LaTeX symbol: {sym}")
+        return errors
 
     def get_word_bounds_for_target_minutes(self, target_minutes: float) -> Tuple[int, int]:
         """Compute flexible word count bounds based on lecture granularity."""
@@ -82,6 +130,7 @@ class CourseQAGate:
         slide_text: str,
         target_minutes: float = 11.0,
         history_corpus: Optional[List[str]] = None,
+        symbol_registry: Optional[Dict[str, str]] = None,
     ) -> QAResult:
         reasons = []
         words = self.count_words(script_text)
@@ -98,10 +147,22 @@ class CourseQAGate:
         if fluff_ratio > 0.12:
             reasons.append(f"Fluff ratio too high ({fluff_ratio:.1%} > 12.0% threshold)")
 
+        max_dup_sim = self.evaluate_duplication(script_text, history_corpus)
+        if max_dup_sim > self.DUPLICATE_SIM_THRESHOLD:
+            reasons.append(
+                f"Cross-lesson duplication too high ({max_dup_sim:.2f} > {self.DUPLICATE_SIM_THRESHOLD:.2f})"
+            )
+
+        symbol_errors = self.verify_latex_symbols(
+            f"{slide_text}\n{script_text}", symbol_registry=symbol_registry
+        )
+        if symbol_errors:
+            reasons.append(f"LaTeX symbol errors ({len(symbol_errors)}): {symbol_errors[0]}")
+
         slide_pages = len(re.findall(r"^---\s*$", slide_text, re.M)) + 1
         script_beats = len(re.findall(r"^###?\s+(?:Beat|Slide|Part|Step)\b", script_text, re.M | re.I))
         dual_track_ok = self.verify_dual_track(slide_pages, script_beats)
-        if not dual_track_ok and script_beats > 0:
+        if not dual_track_ok:
             reasons.append(f"Slide page count ({slide_pages}) does not match script beats ({script_beats})")
 
         passed = len(reasons) == 0
@@ -111,8 +172,8 @@ class CourseQAGate:
             word_count=words,
             duration_min=duration_est,
             fluff_ratio=fluff_ratio,
-            max_duplicate_sim=0.0,
-            symbol_errors=[],
+            max_duplicate_sim=max_dup_sim,
+            symbol_errors=symbol_errors,
             dual_track_aligned=dual_track_ok,
             reasons=reasons,
         )

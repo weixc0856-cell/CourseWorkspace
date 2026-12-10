@@ -1,11 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '../RemotionStudio/node_modules/playwright/index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const contentRoot = path.resolve('D:/CourseContent');
+const contentRoot = execFileSync(
+  'python',
+  [path.join(__dirname, 'resolve_paths.py'), '--content-root'],
+  { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } },
+).trim();
 const lessonSlug = process.argv[2] || 't1-01-why-aerodynamics';
 const buildDir = path.join(contentRoot, 'build', lessonSlug);
 const shotsOutDir = path.join(buildDir, 'shots');
@@ -16,7 +21,7 @@ if (!fs.existsSync(shotsOutDir)) {
 }
 
 async function capture() {
-  const fileUrl = 'file:///' + htmlFile.replace(/\\/g, '/');
+  const fileUrl = pathToFileURL(htmlFile).href;
   console.log(`[Playwright] Opening local file from Content Root: ${fileUrl}`);
 
   const browser = await chromium.launch({
@@ -40,7 +45,18 @@ async function capture() {
     await page.waitForTimeout(300);
 
     const slideNum = String(i + 1).padStart(2, '0');
-    for (let step = 1; step <= 3; step++) {
+    const maxStep = await page.evaluate(() => {
+      const currentSlide = window.Reveal.getCurrentSlide();
+      const stepEls = currentSlide ? currentSlide.querySelectorAll('[data-step]') : [];
+      let max = 1;
+      stepEls.forEach(el => {
+        const s = parseInt(el.getAttribute('data-step') || '1', 10);
+        if (s > max) max = s;
+      });
+      return max;
+    });
+
+    for (let step = 1; step <= maxStep; step++) {
       await page.evaluate((s) => window.setSlideStep(s), step);
       await page.waitForTimeout(200);
 
@@ -48,12 +64,12 @@ async function capture() {
       const outPath = path.join(shotsOutDir, shotName);
       await page.screenshot({ path: outPath });
       count++;
-      console.log(`[Captured ${count}/33] ${shotName}`);
+      console.log(`[Captured ${count}] ${shotName}`);
     }
   }
 
   await browser.close();
-  console.log(`[Playwright] Done capturing all 33 shots to ${shotsOutDir}`);
+  console.log(`[Playwright] Done capturing ${count} shots to ${shotsOutDir}`);
 }
 
 capture().catch((err) => {

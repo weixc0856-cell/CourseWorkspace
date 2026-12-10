@@ -123,6 +123,12 @@ class CrossReviewTests(unittest.TestCase):
             self.assertEqual(cross["summary"]["disputed"], 1)
             self.assertEqual(cross["summary"]["missing_evidence"], 1)
 
+    def test_chinese_unrelated_claims_do_not_falsely_align(self):
+        from content_qa.cross_review import _similarity
+
+        self.assertLess(_similarity("边界层分离导致压差阻力增大", "发动机热效率提升"), 0.3)
+        self.assertGreater(_similarity("边界层分离导致压差阻力增大", "边界层分离导致压差阻力增加"), 0.8)
+
 
 if __name__ == "__main__":
     unittest.main()

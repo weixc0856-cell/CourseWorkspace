@@ -151,7 +151,6 @@ def _command(
         )
     else:
         command.append("--tools=")
-    command.append(prompt)
     return command
 
 
@@ -193,6 +192,7 @@ def complete(
     try:
         proc = subprocess.run(
             command,
+            input=prompt,
             cwd=str(cwd) if cwd else None,
             env=config.child_env(),
             capture_output=True,

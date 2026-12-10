@@ -1,8 +1,8 @@
-<#
+﻿<#
 .SYNOPSIS
     Standardized Course Lesson Build Pipeline (Dual-Root Physical Separation Compliant)
 .DESCRIPTION
-    Builds a lesson's video deliverables completely inside D:\CourseContent.
+    Builds a historical sample's video deliverables inside the configured content root.
     Never produces temporary artifacts, media files, or SQLite databases inside CourseWorkspace.
 .PARAMETER Lesson
     The lesson slug, e.g. "t1-01-why-aerodynamics".
@@ -25,7 +25,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $WorkspaceRoot = (Split-Path -Parent $PSScriptRoot)
-$ContentRoot = "D:\CourseContent"
+$env:PYTHONUTF8 = '1'
+$ContentRoot = & python (Join-Path $PSScriptRoot "resolve_paths.py") --content-root
+if ($LASTEXITCODE -ne 0 -or -not $ContentRoot) {
+    throw "Unable to resolve the course content root."
+}
 $BuildDir = Join-Path $ContentRoot "build\$Lesson"
 $DeliverDir = Join-Path $ContentRoot "deliver\$Lesson"
 

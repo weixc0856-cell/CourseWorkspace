@@ -19,7 +19,7 @@ import { chromium } from 'playwright';
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { contentRoot, workspace } from './content-root.mjs';
 
@@ -157,7 +157,8 @@ const auditInPage = ({reservedBand, expectation}) => {
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
     // Icons and decorative glyphs are not text for layout or contrast purposes.
-    if (!/[A-Za-z0-9À-ɏ]/.test(direct)) {
+    // Match Unicode letters (including CJK/Han) and digits so Chinese text is audited too.
+    if (!/[\p{L}\p{N}]/u.test(direct)) {
       skippedSymbolic += 1;
       continue;
     }
@@ -417,14 +418,26 @@ async function nonBackgroundRatio(page) {
     const context = canvas.getContext('2d', {willReadFrequently: true});
     context.drawImage(image, 0, 0);
     const {data} = context.getImageData(0, 0, canvas.width, canvas.height);
+    // Estimate background color from the four outer corners so both dark and light
+    // themes are measured accurately while solid blank frames still score 0.
+    const cornerOffsets = [
+      0,
+      (canvas.width - 1) * 4,
+      (canvas.height - 1) * canvas.width * 4,
+      (canvas.height * canvas.width - 1) * 4,
+    ];
+    const median = (arr) => arr.sort((a, b) => a - b)[Math.floor(arr.length / 2)];
+    const bgR = median(cornerOffsets.map((o) => data[o]));
+    const bgG = median(cornerOffsets.map((o) => data[o + 1]));
+    const bgB = median(cornerOffsets.map((o) => data[o + 2]));
     let nonBackground = 0;
     let total = 0;
     for (let index = 0; index < data.length; index += 16) {
       total += 1;
       const distance =
-        Math.abs(data[index] - 5) +
-        Math.abs(data[index + 1] - 7) +
-        Math.abs(data[index + 2] - 10);
+        Math.abs(data[index] - bgR) +
+        Math.abs(data[index + 1] - bgG) +
+        Math.abs(data[index + 2] - bgB);
       if (distance > 24) nonBackground += 1;
     }
     return total ? nonBackground / total : 0;
@@ -443,8 +456,10 @@ function startServer(root) {
   return new Promise((ready) => {
     const server = createServer((request, response) => {
       const clean = decodeURIComponent((request.url || '/').split('?')[0]);
-      const file = resolve(root, '.' + clean);
-      if (!file.startsWith(root)) {
+      const rootResolved = resolve(root);
+      const file = resolve(rootResolved, '.' + clean);
+      const rootPrefix = rootResolved.endsWith(sep) ? rootResolved : rootResolved + sep;
+      if (file !== rootResolved && !file.startsWith(rootPrefix)) {
         response.statusCode = 403;
         response.end();
         return;
@@ -517,23 +532,37 @@ async function main() {
   const args = process.argv.slice(2);
   const selftestMode = args.includes('--selftest');
   const noBundle = args.includes('--no-bundle');
-  const entryIndex = args.indexOf('--entry');
-  const compositionIndex = args.indexOf('--composition');
-  const entry = entryIndex >= 0 ? args[entryIndex + 1] : 'src/audit/index.tsx';
-  const compositionId = compositionIndex >= 0 ? args[compositionIndex + 1] : 'Chapter';
-  const dumpIndex = args.indexOf('--dump');
-  const dumpDir = dumpIndex >= 0 ? args[dumpIndex + 1] : null;
-  const from = Number(args[args.indexOf('--from') + 1] ?? 0);
-  const to = Number(args[args.indexOf('--to') + 1] ?? 4590);
-  const step = Number(args[args.indexOf('--step') + 1] ?? 15);
-  const timingIndex = args.indexOf('--timing');
-  const timingPath = timingIndex >= 0 ? resolve(args[timingIndex + 1]) : null;
-  const samplesIndex = args.indexOf('--samples');
-  const samples = samplesIndex >= 0 ? args[samplesIndex + 1].split(',') : ['mid'];
-  const frames = args.map(Number).filter((value) => Number.isFinite(value) && value >= 0);
+  const valueFlags = new Set([
+    '--entry', '--composition', '--dump', '--from', '--to', '--step',
+    '--timing', '--samples', '--out',
+  ]);
+  const flagValue = (name, fallback) => {
+    const idx = args.indexOf(name);
+    return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : fallback;
+  };
+  const entry = flagValue('--entry', 'src/audit/index.tsx');
+  const compositionId = flagValue('--composition', 'Chapter');
+  const dumpDir = flagValue('--dump', null);
+  const from = Number(flagValue('--from', 0));
+  const to = Number(flagValue('--to', 4590));
+  const step = Number(flagValue('--step', 15));
+  const timingRaw = flagValue('--timing', null);
+  const timingPath = timingRaw ? resolve(timingRaw) : null;
+  const samplesRaw = flagValue('--samples', null);
+  const samples = samplesRaw ? samplesRaw.split(',') : ['mid'];
+  const positional = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (valueFlags.has(args[i])) {
+      i += 1;
+      continue;
+    }
+    if (args[i].startsWith('--')) continue;
+    positional.push(args[i]);
+  }
+  const frames = positional.map(Number).filter((value) => Number.isFinite(value) && value >= 0);
   const root = contentRoot();
-  const outIndex = args.indexOf('--out');
-  const outDir = outIndex >= 0 ? resolve(args[outIndex + 1]) : resolve(root, 'build', '_shared', 'frame-audit');
+  const outRaw = flagValue('--out', null);
+  const outDir = outRaw ? resolve(outRaw) : resolve(root, 'build', '_shared', 'frame-audit');
   const bundleDir = resolve(root, 'build', '_shared', 'audit-bundle');
   const bundleIndex = resolve(bundleDir, 'index.html');
   mkdirSync(resolve(outDir, 'frames'), { recursive: true });
@@ -553,11 +582,13 @@ async function main() {
 
   const server = await startServer(bundleDir);
   const baseUrl = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-  });
+  const launchArgs = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  let browser;
+  try {
+    browser = await chromium.launch({ channel: 'chrome', headless: true, args: launchArgs });
+  } catch {
+    browser = await chromium.launch({ headless: true, args: launchArgs });
+  }
   try {
     const page = await browser.newPage({ viewport: { width: COMPOSITION.width, height: COMPOSITION.height } });
     // @remotion/player swallows a component exception and paints an empty

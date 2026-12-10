@@ -48,6 +48,8 @@ class ExpressionTest(unittest.TestCase):
     def test_rejects_domain_error(self):
         with self.assertRaises(ExpressionError):
             compile_expression("sqrt(x)")(-1.0, 0.0, 0.0)
+        with self.assertRaises(ExpressionError):
+            compile_expression("x ** 0.5")(-1.0, 0.0, 0.0)
 
 
 if __name__ == "__main__":

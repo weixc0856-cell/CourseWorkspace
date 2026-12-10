@@ -5,6 +5,7 @@ import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync, spawn} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {contentRoot as resolveContentRoot} from '../../RemotionStudio/scripts/content-root.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDir, '..');
@@ -27,7 +28,7 @@ const keepFrames = args['keep-frames'] === 'true';
 // Run artefacts are build output: keep them under the content root when one is
 // configured, so a direct `node scripts/render-headless.mjs` run does not drop
 // them into the program repository.
-const contentRoot = process.env.COURSEWORKSPACE_CONTENT_ROOT;
+const contentRoot = resolveContentRoot(workspaceRoot);
 const runRoot = path.resolve(
   args['run-root'] || path.join(contentRoot || workspaceRoot, 'build', 'motion-canvas'),
 );
@@ -119,50 +120,57 @@ const sink = createServer((req, res) => {
     }
   });
 });
-await new Promise((resolve) => sink.listen(sinkPort, '127.0.0.1', resolve));
-log(`frame sink on ${sinkPort}`);
-
-execFileSync(process.execPath, [path.join(projectRoot, 'scripts', 'sync-scenes.mjs')], {stdio: 'inherit'});
-
-const viteBin = path.join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
-const vite = spawn(process.execPath, [viteBin, '--port', String(vitePort), '--strictPort'], {
-  cwd: projectRoot,
-  env: {...process.env, MOTION_CANVAS_HEADLESS: '1'},
-  stdio: ['ignore', 'pipe', 'pipe'],
-  shell: false,
-});
-vite.stdout.on('data', (data) => log(`vite: ${data.toString().trim()}`));
-vite.stderr.on('data', (data) => log(`vite: ${data.toString().trim()}`));
-vite.on('exit', (code) => log(`vite exit ${code}`));
-
-const waitFor = async (url, timeoutMs = 60000) => {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {
-      // retry
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error(`timeout waiting for ${url}`);
-};
-await waitFor(`http://localhost:${vitePort}/headless.html`);
-
-const playwrightEntry = path.join(workspaceRoot, 'RemotionStudio', 'node_modules', 'playwright', 'index.mjs');
-const {chromium} = await import(pathToFileURL(playwrightEntry).href);
-const browser = await chromium.launch({
-  channel: 'chrome',
-  headless: true,
-  // Headless Chrome's renderer died with "Target crashed" while the canvas
-  // scene was compositing; disabling the GPU path and the /dev/shm-backed
-  // allocator is what keeps long canvas renders alive on Windows.
-  args: ['--disable-gpu', '--disable-dev-shm-usage'],
-});
+let vite = null;
+let browser = null;
+let sinkListening = false;
 let pageResult = null;
 const pageErrors = [];
 try {
+  await new Promise((resolve, reject) => {
+    sink.once('error', reject);
+    sink.listen(sinkPort, '127.0.0.1', () => {
+      sinkListening = true;
+      resolve();
+    });
+  });
+  log(`frame sink on ${sinkPort}`);
+
+  execFileSync(process.execPath, [path.join(projectRoot, 'scripts', 'sync-scenes.mjs')], {stdio: 'inherit'});
+
+  const viteBin = path.join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
+  vite = spawn(process.execPath, [viteBin, '--port', String(vitePort), '--strictPort'], {
+    cwd: projectRoot,
+    env: {...process.env, MOTION_CANVAS_HEADLESS: '1'},
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: false,
+  });
+  vite.stdout.on('data', (data) => log(`vite: ${data.toString().trim()}`));
+  vite.stderr.on('data', (data) => log(`vite: ${data.toString().trim()}`));
+  vite.on('exit', (code) => log(`vite exit ${code}`));
+
+  const waitFor = async (url, timeoutMs = 60000) => {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) return;
+      } catch {
+        // retry
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error(`timeout waiting for ${url}`);
+  };
+  await waitFor(`http://localhost:${vitePort}/headless.html`);
+
+  const playwrightEntry = path.join(workspaceRoot, 'RemotionStudio', 'node_modules', 'playwright', 'index.mjs');
+  const {chromium} = await import(pathToFileURL(playwrightEntry).href);
+  const launchArgs = ['--disable-gpu', '--disable-dev-shm-usage'];
+  try {
+    browser = await chromium.launch({channel: 'chrome', headless: true, args: launchArgs});
+  } catch {
+    browser = await chromium.launch({headless: true, args: launchArgs});
+  }
   const page = await browser.newPage({viewport: {width: 640, height: 360}});
   page.on('console', (message) => {
     if (message.type() === 'error') pageErrors.push(message.text());
@@ -189,9 +197,9 @@ try {
   }));
   await page.waitForTimeout(500);
 } finally {
-  await browser.close();
-  await new Promise((resolve) => sink.close(resolve));
-  vite.kill();
+  if (browser) await browser.close().catch(() => {});
+  if (sinkListening) await new Promise((resolve) => sink.close(resolve));
+  if (vite && !vite.killed) vite.kill();
 }
 
 const sinkFinal = await Promise.race([
@@ -228,6 +236,7 @@ const ffprobe = (file) => new Promise((resolve) => {
   ], {stdio: ['ignore', 'pipe', 'pipe']});
   let stdout = '';
   probe.stdout.on('data', (data) => { stdout += data.toString(); });
+  probe.on('error', (err) => resolve({code: -1, data: null, raw: String(err)}));
   probe.on('close', (code) => {
     try {
       resolve({code, data: JSON.parse(stdout)});
@@ -263,6 +272,7 @@ if (
   ], {stdio: ['ignore', 'pipe', 'pipe']});
   let ffmpegError = '';
   ffmpeg.stderr.on('data', (data) => { ffmpegError += data.toString(); });
+  ffmpeg.on('error', (err) => { ffmpegError += String(err); });
   const ffmpegCode = await new Promise((resolve) => ffmpeg.on('close', resolve));
   meta.ffmpeg = {code: ffmpegCode, stderr: ffmpegError.trim()};
   if (ffmpegCode === 0) {

@@ -5,35 +5,128 @@
 
 | 编号 | 决策 | 状态 |
 | --- | --- | --- |
-| D-001 | 分层：内容 / 展示 / 动画 / 三维 / 合成 / 控制 / 共享 | accepted |
-| D-002 | 双文件契约：`slides.md` 给观众，`lecture_notes.md` 给讲者 | accepted |
-| D-003 | 课程内容独立到 `lessons/`，不归任何渲染工程 | accepted |
-| D-004 | Motion Canvas 采用人工导出（无 CLI 导出） | superseded by D-054 |
-| D-005 | Remotion 通过 staging + `staticFile` 访问素材 | accepted |
-| D-006 | 五状态语义：`skip ≠ pass` | accepted |
-| D-007 | Blender v1（课程渲染任务）与 v2（场景任务）并存，分工明确 | accepted |
-| D-008 | 本地模型调用统一经 `shared/ai_runtime` 的跨进程锁 | accepted |
-| D-009 | 在线模型独立为 `ContentQA`，不与本地模型互相冒充 | accepted |
-| D-010 | 上下文预算分档 16K / 32K，64K 仅硬上限 | accepted |
-| D-011 | 文本模型 CPU-only；视觉模型允许 GPU，且与 ComfyUI 互斥 | accepted |
-| D-012 | 取消 8082 备用端口约定 | accepted |
-| D-013 | Manim 保活但不接入课程主流程 | accepted |
-| D-014 | 真实课程内容缺失与人工步骤如实进入交付状态，不伪装自动化 | accepted |
-| D-015 | IR v2 增量扩展 TEXT / CURVE / ORTHO，保持 `schema_version: 2` | accepted |
-| D-016 | 二维标注通过 `shots.json` 的 `annotations[]` 传递，Remotion 负责渲染 | accepted |
-| D-017 | 二维文字捆绑 Noto Sans SC（OFL）；Blender TEXT 仍用内置 Bfont | accepted |
-| D-018 | 材质预设由控制层展开，Blender 只接收展开后的任务 | accepted |
-| D-019 | 科学着色使用独立 shader，范围与单位必填，色标定义单一来源 | accepted |
-| D-020 | 受限表达式由 `shared/scene_expr` 单实现，禁止 `eval` / `exec` | accepted |
-| D-021 | 代码/终端会话采用三证据链 + Docker 受限执行 + V-23/V-24 | accepted |
-| D-022 | VS Code 会话用 shell integration 执行、PrintWindow 录制 | accepted |
-| D-023 | Python 工具链采用联网演示 + 离线验证；本机以 8899 端口本地 HTTP 索引演示 | accepted |
-| D-024 | Manim 作为动画渲染引擎；FFT 为技术基线，Transformer 为产品基线 | accepted |
-| D-025 | Rust 镜头先用 host VS Code + Git Bash；Docker Rust 镜像受阻再迁移 | accepted |
-| D-028 | 本地 8080 优先；显式配置远程 OpenAI 兼容 API 时可在 busy/启动失败/锁超时后回退 | accepted |
-| D-029 | 跟踪文件禁止本机绝对路径；本机路径只留在忽略的 `config/*.yaml` / `.env`，并维护 `.example` | accepted |
-| D-030 | V1-D/E 先做只读适配与双向兼容层，不重写 Session runner 或 Remotion | accepted |
-| D-054 | Motion Canvas 用 core Renderer + 帧接收器无头导出 | accepted |
+| D-001 | 分层架构 | accepted |
+| D-002 | 双文件契约 | accepted |
+| D-003 | 内容独立 | accepted |
+| D-004 | Motion Canvas 人工导出（已由 D-054 取代） | superseded by D-054 |
+| D-005 | Remotion 素材访问 | accepted |
+| D-006 | 五状态语义 | accepted |
+| D-007 | Blender 双 Schema | accepted |
+| D-008 | 本地模型跨进程锁 | accepted |
+| D-009 | 内容审查独立 | accepted |
+| D-010 | 上下文预算 | accepted |
+| D-011 | 模型硬件 | accepted |
+| D-012 | 取消 8082 | accepted |
+| D-013 | Manim 定位 | accepted |
+| D-014 | 不伪装自动化 | accepted |
+| D-015 | IR v2 增量扩展 TEXT / CURVE / ORTHO | accepted |
+| D-016 | 二维标注契约 | accepted |
+| D-017 | 二维字体捆绑 | accepted |
+| D-018 | 材质预设展开 | accepted |
+| D-019 | 科学着色语义 | accepted |
+| D-020 | 受限表达式 | accepted |
+| D-021 | 代码/终端会话证据链 | accepted |
+| D-022 | VS Code 会话 | accepted |
+| D-023 | Python 工具链与离线验证 | accepted |
+| D-024 | Manim 动画轨道 | accepted |
+| D-025 | Rust 执行环境 | accepted |
+| D-026 | 课程生产统一契约 V1 | accepted |
+| D-027 | E6 V0 只读适配 | accepted |
+| D-028 | 本地优先、远程回退 | accepted |
+| D-029 | 路径卫生与环境配置 | accepted |
+| D-030 | V1-D/E 兼容层 | accepted |
+| D-031 | 英文旁白与情绪控制（R1） | accepted |
+| D-032 | 时长权威与窗口（R1） | accepted |
+| D-033 | 输入摄取与人工批准门（R1） | accepted |
+| D-034 | 双语字幕与双版本成片（R1） | accepted |
+| D-035 | TimelineSpec 驱动 Remotion（R1） | accepted |
+| D-036 | Code2Video 只做镜头级接入 | accepted |
+| D-037 | video-production-skill 只吸收规范 | accepted |
+| D-038 | HyperFrames 仅作为可选 HTML 渲染/lint 后端 | accepted |
+| D-039 | VideoZero 作为 Motion Canvas 自动导出的候选（已由 D-054 取代） | accepted |
+| D-040 | 技术雷达机制 | accepted |
+| D-041 | Claude Code 作为受控外部代理，不进入 CourseControl 运行时 | accepted |
+| D-042 | 课程生产 AI 默认后端全量切换为 Claude Code | accepted |
+| D-043 | Scene-first 合成模式（compose.mode=scene） | accepted |
+| D-044 | 公式采用 LaTeX 单一源 + KaTeX/Manim 分工 | accepted |
+| D-045 | 科学图形先接入 SymPy + Matplotlib + SciencePlots | accepted |
+| D-046 | 动画先建立视觉导演层，不继续扩充工具链 | accepted |
+| D-047 | 取消抽帧/关键帧评审关卡 | accepted |
+| D-048 | 导演层作为独立设计层，先 handoff 不接 build | accepted |
+| D-049 | 制片层独立于导演层，交付以证据为准 | accepted |
+| D-050 | 版式作为导演职责，先模板后场景 | accepted |
+| D-051 | 全局采用明亮科技编辑配色，语义色只表达对象 | accepted |
+| D-052 | 借鉴纪录片运镜：静帧慢推/平移，不引入音乐与生图 | accepted |
+| D-053 | 长序列模拟用 Three.js/CodeVideo，Blender 只做 hero 镜头 | accepted |
+| D-054 | Motion Canvas 无头导出用 core Renderer + 帧接收器 | accepted |
+| D-055 | 独立代码审核用 ReviewRunner，默认隔离本机 Codex 配置 | accepted |
+| D-056 | 五条质量防线 P0 落地；5 分钟校准课与 Shorts 分开 | accepted |
+| D-057 | 校准课改为动画驱动的 scene 模式；deck 模式不再用于机制解释 | accepted |
+| D-058 | 运行时版式检查逐 beat 执行，并可作为渲染硬门禁 | accepted |
+| D-059 | 校准课迁移到样片架构：MovingCameraScene + 实测时钟 + 逐动画相机漂移 | accepted |
+| D-060 | 撤回补偿性相机漂移；用导演节拍与字幕分层解决静止与遮挡 | accepted |
+| D-061 | 后处理复用 three.js 官方 addons；捕获增加 GPU/JPEG 显式开关 | accepted |
+| D-062 | 第三方依赖准入：复用优先、负面效果否决、更新要校核 | accepted |
+| D-063 | 品牌层独立于内容生产，复用既有色板，片头片尾在成片之后拼接 | accepted |
+| D-064 | 教材知识库用页级事实 + SQLite FTS5，claim 验证保持 pending | accepted |
+| D-065 | 多视觉语法生产系统：质量统一、语法分档、镜头为生产基元 | accepted |
+| D-066 | 多视觉语法生产系统 P1–P4 落地 | accepted |
+| D-067 | 品牌画面全英文、片尾只做 CTA、正片为原子资产并核验音频对齐 | accepted |
+| D-068 | 品牌拼接必须经 MPEG-TS 重封装，并用帧间距门禁 | accepted |
+| D-069 | 片尾主轴按像素对齐，标签不得依附局部文本 | accepted |
+| D-070 | 垂直领域接入：品牌帧移除内容分类标签，领域方案只写内容 | accepted |
+| D-071 | 质量以交付为准，运动语法阈值降为诊断指标 | accepted |
+| D-072 | Production Stabilization：两种生产单元、质量状态机与标准交付包 | accepted |
+| D-073 | 配置解析一次、快照不可变、指纹进入 resume | accepted |
+| D-074 | Build 阶段检查点与顶层 resume | accepted |
+| D-075 | Blender 任务统一入口，两代 Schema 并存但不可混淆 | accepted |
+| D-076 | V1 时间线的 legacy 字段必须登记，未登记即失败 | accepted |
+| D-077 | 缺失证据必须分类，未分类即失败 | accepted |
+| D-078 | 八类镜头能力是生产边界 | accepted |
+| D-079 | WARN 分类与统一裁决队列 | accepted |
+| D-080 | 外部资产进入交付包，three.js 只保留一份 | accepted |
+| D-081 | 探针与生产入口分离 | accepted |
+| D-082 | C-16 片头延期，不阻塞 V1 | accepted |
+| D-083 | 知识视频质量基准：以成片质量为准，不以时长或动画类型作为契约 | accepted |
+| D-084 | 所有视频英文制作，字幕英上中下 | accepted |
+| D-085 | 构建临时区与最终交付区分开 | accepted |
+| D-086 | 汽车空气动力学：以 14 章 PDF 为结构基准，样板 B01+B02 直接做 20–24 分钟 | accepted |
+| D-087 | 主生产路线：Slide-first, Motion-enhanced, Narration-led | accepted |
+| D-088 | 汽车空气动力学：恢复 30 集预算，E03/E04 各自成集 | accepted |
+| D-089 | 采纳工业化生产流程 V2.0，按工作包逐步落地 | accepted |
+| D-090 | 汽车空气动力学样板口径：书为内容权威、真实 CFD 为案例证据、C 版旁白默认、Cp 上限 1 | accepted |
+| D-091 | 落地 V2 契约层与质量闭环（M1–M6），产品边界不变 | accepted |
+| D-092 | PRD v2.0：双生产模式与无人值守目标 | accepted |
+| D-093 | 汽车空气动力学改为 10 分钟单集、9 集入门专题 | accepted |
+| D-094 | 汽车空气动力学全书定为 90 集大纲 | accepted |
+| D-095 | 汽车空气动力学：书为唯一依据，本轮不做真实仿真案例 | accepted |
+| D-096 | 新闻类升级为调查报道标准，作废“新闻禁用 BGM” | accepted |
+| D-097 | 交付质量为唯一门禁，音乐策略不再拦截 | accepted |
+| D-098 | 编辑口吻定为「有锋芒的调查解说」，反讽为调味不是门禁 | accepted |
+| D-099 | 新闻素材不设授权门禁，切片与网页滚动直接用 | accepted |
+| D-100 | 预览/发布双模式：先缩短反馈循环，再谈自动化 | accepted |
+| D-101 | 三条生产方向：课程、新闻、3 分钟 Vibe | accepted |
+| D-102 | 主题视频源码与素材归内容根 | accepted |
+| D-103 | 复用优先写入硬约束：能用现成的绝对不重复造轮子 | accepted |
+| D-104 | 三维场景拆成资产库 / 环境 / 镜头三层 | accepted |
+| D-105 | 内容哈希只覆盖可复算事实，审批状态单独存放 | accepted |
+| D-106 | 交付顺序：release-approve → package → package-verify | accepted |
+| D-107 | 开发回归与生产检查分开，路径边界先于修复 | accepted |
+| D-108 | 汽车空气动力学改为 14 章 / 13 模块 / 180 集 | accepted |
+| D-109 | T1-01 唯一 canonical lesson 与主题锁 | accepted |
+| D-110 | 180 集合同、身份绑定与审核冻结 | accepted |
+| D-111 | 课程链解耦：内容根解析、计划块与显式绑定（2026-11-18） | accepted |
+| D-112 | T1-01 从书重建与管线硬化（2026-11-18） | accepted |
+| D-113 | T1-01 改为 Ch1 §1.1 范围；旧 Claim 退役、新 Claim 登记（2026-11-18） | accepted |
+| D-114 | 个人 IP 内容生产系统作为顶层目标，并入现有 SSOT（2026-11-18） | accepted |
+| D-115 | 品牌身份扩展到 WAYNE WEI（2026-11-18） | accepted |
+| D-116 | 丢弃 BrandIntro 与过期文档，文档层合并精简（2026-11-20） | accepted |
+| D-117 | 上下文纪律与证据门即时落实（2026-11-21） | accepted |
+| D-118 | 追认 T1-01 分镜 schema v2 变更（2026-11-21） | accepted |
+| D-119 | 分镜素页根治：deck 编译器 + 设计绑定门（2026-11-21） | accepted |
+| D-120 | T1-01 视觉基准指定与 deck 视觉拒收（2026-11-21） | accepted |
+| D-121 | 反复出错根因链与问责（2026-11-21 深挖） | accepted |
+| D-122 | 外部 Skill 视觉规则评审裁决（2026-11-22） | accepted |
 
 ---
 

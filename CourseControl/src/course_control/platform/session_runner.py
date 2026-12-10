@@ -580,7 +580,7 @@ def run_session(
         )
     workdir, file_hashes = _prepare(workspace, lesson_dir, spec)
     run_spec = _write_run_spec(workdir, spec)
-    runner = Path(__file__).with_name("container_runner.py")
+    runner = Path(__file__).resolve().parent.parent / "rendering" / "container_runner.py"
     build_root = workdir.parent
     raw_path = workdir / "raw-result.json"
     if raw_path.exists():

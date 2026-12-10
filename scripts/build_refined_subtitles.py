@@ -8,11 +8,11 @@ producing:
 """
 from __future__ import annotations
 import json
-import re
 import sys
-from pathlib import Path
 
-CONTENT_ROOT = Path(r"D:\CourseContent")
+from resolve_paths import get_content_root, get_workspace_root
+
+CONTENT_ROOT = get_content_root()
 LESSON_SLUG = sys.argv[1] if len(sys.argv) > 1 else "t1-01-why-aerodynamics"
 BUILD_DIR = CONTENT_ROOT / "build" / LESSON_SLUG
 DELIVER_DIR = CONTENT_ROOT / "deliver" / LESSON_SLUG
@@ -198,6 +198,16 @@ def generate_subtitles():
     with open(META_PATH, "r", encoding="utf-8") as f:
         meta = json.load(f)
         
+    pairs_by_shot = {}
+    if LESSON_SLUG == "t1-01-why-aerodynamics":
+        pairs_by_shot = PAIRS_PER_SHOT
+    elif LESSON_SLUG == "t0-00-course-preface":
+        local_pairs = get_workspace_root() / "config" / "t0-00-subtitle-pairs.yaml"
+        if local_pairs.is_file():
+            import yaml
+
+            pairs_by_shot = yaml.safe_load(local_pairs.read_text(encoding="utf-8")) or {}
+
     shots = meta["shots"]
     all_cues = []
     
@@ -207,7 +217,8 @@ def generate_subtitles():
         t_end = shot["end_time_s"]
         duration = t_end - t_start
         
-        pairs = PAIRS_PER_SHOT.get(shot_id)
+        pairs = pairs_by_shot.get(shot_id)
+
         if not pairs:
             # Fallback single cue if not specified
             pairs = [(shot["en"], shot["zh"])]
@@ -235,7 +246,10 @@ def generate_subtitles():
     print(f"Generated {len(all_cues)} refined short-form cues!")
     
     # 1. Bilingual SRT
-    srt_bilingual = BUILD_DIR / "subtitles" / "t1-01-narration-en-zh.srt"
+    subtitle_dir = BUILD_DIR / "subtitles"
+    subtitle_dir.mkdir(parents=True, exist_ok=True)
+    subtitle_stem = "t1-01" if LESSON_SLUG == "t1-01-why-aerodynamics" else LESSON_SLUG
+    srt_bilingual = subtitle_dir / f"{subtitle_stem}-narration-en-zh.srt"
     with open(srt_bilingual, "w", encoding="utf-8") as f:
         for cue in all_cues:
             f.write(f"{cue['index']}\n")
@@ -243,30 +257,24 @@ def generate_subtitles():
             f.write(f"{cue['en']}\n{cue['zh']}\n\n")
             
     # 2. English Only SRT (YouTube CC)
-    srt_en = DELIVER_DIR / f"{LESSON_SLUG}.en.srt"
-    with open(srt_en, "w", encoding="utf-8") as f:
+    srt_en_build = BUILD_DIR / "subtitles" / f"{LESSON_SLUG}.en.srt"
+    with open(srt_en_build, "w", encoding="utf-8") as f:
         for cue in all_cues:
             f.write(f"{cue['index']}\n")
             f.write(f"{format_srt_time(cue['start_s'])} --> {format_srt_time(cue['end_s'])}\n")
             f.write(f"{cue['en']}\n\n")
             
     # 3. Chinese Only SRT (Bilibili CC)
-    srt_zh = DELIVER_DIR / f"{LESSON_SLUG}.zh.srt"
-    with open(srt_zh, "w", encoding="utf-8") as f:
+    srt_zh_build = BUILD_DIR / "subtitles" / f"{LESSON_SLUG}.zh.srt"
+    with open(srt_zh_build, "w", encoding="utf-8") as f:
         for cue in all_cues:
             f.write(f"{cue['index']}\n")
             f.write(f"{format_srt_time(cue['start_s'])} --> {format_srt_time(cue['end_s'])}\n")
             f.write(f"{cue['zh']}\n\n")
             
-    # Copy bilingual to deliver
-    srt_bilingual_deliver = DELIVER_DIR / f"{LESSON_SLUG}.bilingual.srt"
-    import shutil
-    shutil.copy2(srt_bilingual, srt_bilingual_deliver)
-    
     # 4. ASS Subtitle (for burning and external players)
     # 1080P resolution, compact font size (19), low bottom margin (MarginV=24)
     # Alignment 2 = bottom center, BorderStyle 1 = outline + drop shadow
-    ass_path = DELIVER_DIR / f"{LESSON_SLUG}.ass"
     ass_build = BUILD_DIR / "subtitles" / f"{LESSON_SLUG}.ass"
     
     ass_content = [
@@ -293,16 +301,20 @@ def generate_subtitles():
         ass_content.append(f"Dialogue: 0,{st},{et},Default,,0,0,0,,{text}")
         
     ass_text = "\n".join(ass_content) + "\n"
-    with open(ass_path, "w", encoding="utf-8") as f:
-        f.write(ass_text)
     with open(ass_build, "w", encoding="utf-8") as f:
         f.write(ass_text)
-        
-    print(f"[Done] Exported subtitles to {DELIVER_DIR}:")
-    print(f"  • {srt_bilingual_deliver.name}")
-    print(f"  • {srt_en.name}")
-    print(f"  • {srt_zh.name}")
-    print(f"  • {ass_path.name}")
+
+    # Optional copy to deliver directory
+    import shutil
+    try:
+        DELIVER_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(srt_bilingual, DELIVER_DIR / f"{LESSON_SLUG}.bilingual.srt")
+        shutil.copy2(srt_en_build, DELIVER_DIR / f"{LESSON_SLUG}.en.srt")
+        shutil.copy2(srt_zh_build, DELIVER_DIR / f"{LESSON_SLUG}.zh.srt")
+        shutil.copy2(ass_build, DELIVER_DIR / f"{LESSON_SLUG}.ass")
+        print(f"[Done] Exported subtitles to {DELIVER_DIR}")
+    except OSError as e:
+        print(f"[Done] Exported subtitles to {BUILD_DIR / 'subtitles'} (Deliver skipped: {e})")
 
 if __name__ == "__main__":
     generate_subtitles()

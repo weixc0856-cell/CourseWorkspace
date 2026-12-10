@@ -29,7 +29,8 @@ const Fade: React.FC<{durationInFrames: number; children: React.ReactNode}> = ({
 }) => {
   const frame = useCurrentFrame();
   if (durationInFrames < 4) return <AbsoluteFill>{children}</AbsoluteFill>;
-  const fade = Math.min(9, Math.max(1, Math.floor(durationInFrames / 2)));
+  // Strictly < durationInFrames / 2 so inputRange [0, fade, dur-fade, dur] is strictly monotonic.
+  const fade = Math.min(9, Math.max(1, Math.floor((durationInFrames - 1) / 2)));
   const opacity = interpolate(
     frame,
     [0, fade, durationInFrames - fade, durationInFrames],

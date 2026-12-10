@@ -281,11 +281,15 @@ def package_verify_command(
         from course_control.delivery.media_package import verify_media_package
 
         problems = verify_media_package(package, workspace.resolve())
+    elif isinstance(manifest, dict) and manifest.get("kind") == "publish_bundle":
+        from course_control.delivery.publish_bundle import verify_publish_bundle
+
+        problems = verify_publish_bundle(package)
     else:
         problems = verify_package(package)
-    verdict = manifest.get("verdict") if isinstance(manifest, dict) else None
-    if verdict != "pass":
-        problems.append(f"manifest verdict is {verdict or 'missing'}, not pass")
+        verdict = manifest.get("verdict") if isinstance(manifest, dict) else None
+        if verdict != "pass":
+            problems.append(f"manifest verdict is {verdict or 'missing'}, not pass")
     if problems:
         incomplete = [item for item in problems if item.startswith("INCOMPLETE:")]
         for problem in problems:
@@ -293,6 +297,63 @@ def package_verify_command(
         raise typer.Exit(3 if incomplete else 2)
     typer.echo("package ok")
     raise typer.Exit(0)
+
+
+@app.command("publish-bundle")
+def publish_bundle_command(
+    lesson: str | None = typer.Option(None, "--lesson"),
+    deliver_dir: Path | None = typer.Option(None, "--deliver-dir"),
+    workspace: Path = typer.Option(Path.cwd(), "--workspace"),
+    short: Path | None = typer.Option(
+        None, "--short", help="Authored vertical short (9:16, 30-90 s) to package"
+    ),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Build the publish bundle the upload scripts consume, without a human filling forms.
+
+    Reads the author's ``发布文案.md``, validates both platforms' limits, and
+    writes machine-readable upload contracts plus covers, external subtitles,
+    engagement copy and a manifest with upload_status.  It copies and converts
+    media; it never re-encodes the video or rewrites the copy.
+    """
+    from course_control.delivery.publish_bundle import (
+        PublishBundleError,
+        build_publish_bundle,
+    )
+    from course_control.platform.workspace_layout import delivery_root_for
+
+    if bool(lesson) == bool(deliver_dir):
+        typer.echo("give exactly one of --lesson or --deliver-dir", err=True)
+        raise typer.Exit(1)
+    target = (
+        delivery_root_for(workspace.resolve(), lesson)
+        if lesson
+        else Path(deliver_dir).resolve()
+    )
+    try:
+        manifest, root = build_publish_bundle(
+            target, workspace=workspace.resolve(), short=short
+        )
+    except PublishBundleError as exc:
+        typer.echo(f"publish-bundle failed: {exc}", err=True)
+        raise typer.Exit(1)
+    if as_json:
+        typer.echo(json.dumps(manifest, ensure_ascii=False, indent=2))
+    else:
+        typer.echo(f"bundle: {root}")
+        typer.echo(f"verdict: {manifest['verdict']}")
+        for item in manifest["problems"]:
+            typer.echo(f"  problem: {item}", err=True)
+        for item in manifest["warnings"]:
+            typer.echo(f"  warning: {item}")
+        typer.echo(f"short: {manifest['short']['status']}")
+        typer.echo(
+            "upload_status: "
+            + json.dumps(manifest["upload_status"], ensure_ascii=False)
+        )
+        for record in manifest["files"]:
+            typer.echo(f"  {record['role']:>9}  {record['path']}")
+    raise typer.Exit(0 if manifest["verdict"] == "pass" else 1)
 
 
 @app.command("release-approve")

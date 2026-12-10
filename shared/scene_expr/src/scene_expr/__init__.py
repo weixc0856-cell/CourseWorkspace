@@ -140,7 +140,12 @@ def _eval(node, environment):
 
 
 def _finite(value):
-    number = float(value)
+    if isinstance(value, complex):
+        raise ExpressionError("expression produced a complex value")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ExpressionError(f"expression produced non-real value: {exc}") from exc
     if not math.isfinite(number):
         raise ExpressionError("expression produced a non-finite value")
     return number

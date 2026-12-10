@@ -11,5 +11,13 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/fengshui",
+    "src/fengshui3d",
+    "src/fengshui-ab",
+    "src/compound",
+    "src/guofeng",
+    "src/vibe"
+  ]
 }

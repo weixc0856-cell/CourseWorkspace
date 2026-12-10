@@ -55,18 +55,30 @@ const TransitionWrap: React.FC<{
   children: React.ReactNode;
 }> = ({durationInFrames, transition, children}) => {
   const frame = useCurrentFrame();
-  if (transition.in === 'hard_cut' && transition.out === 'hard_cut') {
+  if (
+    durationInFrames <= 2 ||
+    (transition.in === 'hard_cut' && transition.out === 'hard_cut')
+  ) {
     return <AbsoluteFill>{children}</AbsoluteFill>;
   }
-  const fade = Math.min(12, Math.max(1, Math.floor(durationInFrames / 3)));
+  const fade = Math.min(12, Math.max(1, Math.floor((durationInFrames - 1) / 3)));
   const fadeIn = transition.in === 'hard_cut' ? 0 : fade;
   const fadeOut = transition.out === 'hard_cut' ? 0 : fade;
-  const opacity = interpolate(
-    frame,
-    [0, Math.max(1, fadeIn), Math.max(1, durationInFrames - fadeOut), durationInFrames],
-    [fadeIn ? 0 : 1, 1, 1, fadeOut ? 0 : 1],
-    {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'},
-  );
+  const inOpacity =
+    fadeIn > 0
+      ? interpolate(frame, [0, fadeIn], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        })
+      : 1;
+  const outOpacity =
+    fadeOut > 0
+      ? interpolate(frame, [durationInFrames - fadeOut, durationInFrames], [1, 0], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        })
+      : 1;
+  const opacity = Math.min(inOpacity, outOpacity);
   const wipe =
     transition.in === 'wipe'
       ? interpolate(frame, [0, Math.max(1, fadeIn)], [0, 100], {

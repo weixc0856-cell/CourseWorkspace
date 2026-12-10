@@ -540,31 +540,64 @@ def _write_atomic(path: Path, data: dict) -> None:
 
 
 @contextmanager
-def _queue_lock(build_root: Path, timeout_s: float = 30.0):
-    """Serialize observers; a crash leaves a lock that times out, not a hang."""
+def _queue_lock(build_root: Path, timeout_s: float = 30.0, stale_after_s: float = 300.0):
+    """Serialize observers with stale-PID / age recovery so crashes never deadlock."""
+    from course_control.platform.build_lock import _pid_alive
+
     lock = queue_path(build_root).parent / ".exceptions.lock"
     linked = _link_on_path(lock)
     if linked is not None:
         raise ExceptionQueueError(f"queue lock path is a link: {linked}")
     lock.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_s
-    handle = None
-    while handle is None:
+    owner_token = f"{os.getpid()}:{time.time():.6f}"
+    acquired = False
+    while not acquired:
+        tmp = lock.with_name(f".exceptions.{os.getpid()}.{time.monotonic_ns()}.tmp")
         try:
-            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            if time.monotonic() > deadline:
-                raise ExceptionQueueError(f"exception queue is locked: {lock}")
-            time.sleep(0.1)
+            tmp.write_text(owner_token, encoding="ascii")
+            try:
+                os.link(tmp, lock)
+                acquired = True
+            except FileExistsError:
+                pass
+            except OSError:
+                try:
+                    fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    with os.fdopen(fd, "w", encoding="ascii") as h:
+                        h.write(owner_token)
+                    acquired = True
+                except FileExistsError:
+                    pass
+        finally:
+            tmp.unlink(missing_ok=True)
+        if acquired:
+            break
+        # Check whether the existing lock belongs to a dead process or expired.
+        try:
+            raw = lock.read_text(encoding="ascii").strip()
+            pid_part = raw.split(":", 1)[0]
+            holder_pid = int(pid_part) if pid_part.isdigit() else 0
+            age = time.time() - lock.stat().st_mtime
+            if (holder_pid and not _pid_alive(holder_pid)) or (age > stale_after_s):
+                lock.unlink(missing_ok=True)
+                continue
+            if not holder_pid and age > 2.0:
+                lock.unlink(missing_ok=True)
+                continue
+        except OSError:
+            pass
+        if time.monotonic() > deadline:
+            raise ExceptionQueueError(f"exception queue is locked: {lock}")
+        time.sleep(0.1)
     try:
-        os.write(handle, str(os.getpid()).encode("ascii"))
-        os.close(handle)
-        handle = None
         yield
     finally:
-        if handle is not None:
-            os.close(handle)
-        lock.unlink(missing_ok=True)
+        try:
+            if lock.is_file() and lock.read_text(encoding="ascii").strip() == owner_token:
+                lock.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _read_queue_for_write(

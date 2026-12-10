@@ -145,6 +145,14 @@ def audit(
     return errors, advice, len(slugs)
 
 
+CACHE_ALLOWED_DIRS = {"webpack", "__pycache__"}
+CACHE_FORBIDDEN_MEDIA_EXTS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif",
+    ".mp4", ".mov", ".webm", ".mkv",
+    ".wav", ".mp3", ".flac", ".m4a",
+}
+
+
 def repo_root_audit(workspace: Path) -> list[str]:
     """Course artifacts belong to the content root, never the code workspace."""
     errors: list[str] = []
@@ -162,6 +170,22 @@ def repo_root_audit(workspace: Path) -> list[str]:
             if entry.name != "README.md":
                 errors.append(
                     f"lessons/{entry.name} is course content; it belongs under <content_root>/lessons/"
+                )
+    cache_dir = workspace / ".cache"
+    if cache_dir.is_dir() and not is_link(cache_dir):
+        for entry in sorted(cache_dir.iterdir()):
+            if entry.is_dir() and entry.name in CACHE_ALLOWED_DIRS:
+                continue
+            if entry.is_dir():
+                errors.append(
+                    f".cache/{entry.name}/ is not an engine cache; course artifacts belong under <content_root>/build/"
+                )
+            elif entry.is_file() and (
+                entry.suffix.lower() in CACHE_FORBIDDEN_MEDIA_EXTS
+                or entry.suffix.lower() in {".py", ".ps1", ".txt", ".md", ".json", ".yaml"}
+            ):
+                errors.append(
+                    f".cache/{entry.name} is a stray workspace file; put scratch work under <content_root>/build/"
                 )
     return errors
 

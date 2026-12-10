@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from datetime import datetime, timezone
@@ -39,9 +40,10 @@ def build(root: Path, source_id: str) -> dict:
     units = load_units(root)
     target = db_path(root)
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists():
-        target.unlink()
-    connection = sqlite3.connect(target)
+    tmp_target = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    if tmp_target.exists():
+        tmp_target.unlink()
+    connection = sqlite3.connect(tmp_target)
     try:
         connection.executescript(
             """
@@ -109,8 +111,13 @@ def build(root: Path, source_id: str) -> dict:
             "INSERT INTO meta (key, value) VALUES (?, ?)", list(meta.items())
         )
         connection.commit()
-    finally:
+    except Exception:
         connection.close()
+        tmp_target.unlink(missing_ok=True)
+        raise
+    else:
+        connection.close()
+        os.replace(tmp_target, target)
     return {
         "db": target,
         "pages": len(pages),
