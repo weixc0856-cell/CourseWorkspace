@@ -3,6 +3,24 @@
   "note": "建议默认值，不是校验门槛。镜头自己声明用哪套主题；渲染器按 token 取色，不对成片套统一滤镜。",
   "default": "editorial_science",
   "themes": {
+    "analysis_light": {
+      "label": "Analysis Light",
+      "role": "浅底工程分析。蓝与青分别表示两条数据系列，暖色标出读数位置。",
+      "light": true,
+      "colors": {
+        "paper": "#FFFFFF",
+        "surface": "#EFF5FA",
+        "ink": "#092747",
+        "body": "#213F59",
+        "muted": "#49647B",
+        "border": "#D4E1EB",
+        "accent": "#C15018",
+        "blue": "#0055B8",
+        "teal": "#00776D",
+        "purple": "#5C51A7",
+        "red": "#AC3039"
+      }
+    },
     "editorial_science": {
       "label": "Editorial Science",
       "role": "频道主视觉：日常讲解、公式推导、数据图表、概念解释、动态文字",

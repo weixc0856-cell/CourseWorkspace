@@ -14,7 +14,7 @@ from pathlib import Path
 
 # Kept in sync with shared/design-tokens/themes.json; tests assert the file has
 # exactly these keys.
-SCENE_THEMES = ("editorial_science", "deep_space", "engineering_studio")
+SCENE_THEMES = ("editorial_science", "deep_space", "engineering_studio", "analysis_light")
 DEFAULT_THEME = "editorial_science"
 
 

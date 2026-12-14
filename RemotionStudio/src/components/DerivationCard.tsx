@@ -6,10 +6,20 @@ import {C, DISPLAY, FONT, ease} from '../chapter/theme';
 // B3 preview: the coefficients in cD are not decoration. The denominator is
 // lit term by term so the sentence "shape sets the coefficient, area
 // multiplies it" has something to land on.
-export const DerivationCard: React.FC<{duration?: number}> = ({duration = 5}) => {
+export type DerivationStep = {at: number; content: React.ReactNode};
+export const DerivationCard: React.FC<{duration?: number; steps?: DerivationStep[]}> = ({duration = 5, steps}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
+  if (steps) return <div style={{display:'grid',gap:24}}>
+    {steps.map(({at,content},i) => {
+      if (t < at) return null;
+      const progress = ease((t-at)*2.5);
+      return <div key={i} style={{opacity:progress,transform:`translateY(${12*(1-progress)}px)`}}>
+        {content}
+      </div>;
+    })}
+  </div>;
   const appear = ease(t / 0.7);
   const lit = (start: number) => ease((t - start) / 0.5);
   const half = lit(0.7);

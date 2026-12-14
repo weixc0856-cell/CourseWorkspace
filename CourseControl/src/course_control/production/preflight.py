@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 from course_control.production.episode_spec import (
     EpisodeSpec,
     EpisodeSpecError,
@@ -513,6 +515,14 @@ def run_preflight(lesson_dir: Path, strict: bool = False, paths=None) -> Preflig
         spec = None
 
     lesson_config = getattr(paths, "lesson", None) if paths is not None else None
+    if lesson_config is not None:
+        from course_control.production.master import needs_reference, verify_reference
+        if (needs_reference(getattr(lesson_config, "course_id", None), getattr(lesson_config, "episode_id", None))
+                or (lesson_dir / "course-reference.json").exists()):
+            try:
+                verify_reference(paths)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
+                report.errors.append(f"course reference: {exc}")
     if lesson_config is not None and getattr(lesson_config, "product_tier", None):
         from course_control.production.product import check_product
 

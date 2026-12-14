@@ -6,6 +6,7 @@ Mirrors the industrial physical separation architecture:
 
 Usage:
   python scripts/course_pipeline.py status
+  python scripts/course_pipeline.py init-lesson T3-02 --dry-run
   python scripts/course_pipeline.py sync [--course automotive-aerodynamics] [--all]
   python scripts/course_pipeline.py clean-build [--course automotive-aerodynamics]
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -162,6 +164,10 @@ def cmd_sync(args: argparse.Namespace) -> None:
     print("Sync completed successfully.")
 
 
+CACHE_DIRS = ("_engine-cache", "_logs", "_shared/tmp")
+HISTORICAL = re.compile(r"^(?:aero-ch1-s1-1-poc$|t[01]-|t2-(?:0[1-9]|1[0-9])(?:-|$))", re.I)
+
+
 def cmd_clean_build(args: argparse.Namespace) -> None:
     content_root = get_content_root().resolve()
     build_dir = (content_root / "build").resolve()
@@ -171,10 +177,16 @@ def cmd_clean_build(args: argparse.Namespace) -> None:
     if build_dir == content_root or not build_dir.is_relative_to(content_root):
         raise SystemExit(f"Refusing to clean build directory outside content root: {build_dir}")
 
-    print(f"Cleaning intermediate build cache at {build_dir}...")
-    protected_roots = tuple((build_dir / slug).resolve() for slug in PROTECTED_BUILD_DIRS)
-    # Clean engine caches and logs while keeping directory skeleton
-    for relative in ("_engine-cache", "_logs", "_shared/tmp"):
+    if build_dir != content_root / "build":
+        raise SystemExit("Refusing to clean a redirected build root")
+    dry_run = getattr(args, "dry_run", False)
+    protected_roots = [(build_dir / slug).resolve() for slug in PROTECTED_BUILD_DIRS]
+    for entry in build_dir.iterdir():
+        if HISTORICAL.match(entry.name):
+            protected_roots.append(entry.resolve())
+            if dry_run:
+                print(f"  Historical source, keep: {entry}")
+    for relative in CACHE_DIRS:
         target_path = build_dir / relative
         if not target_path.exists():
             continue
@@ -183,13 +195,17 @@ def cmd_clean_build(args: argparse.Namespace) -> None:
         if any(resolved.is_relative_to(root) or root.is_relative_to(resolved) for root in protected_roots):
             print(f"  Keeping protected source: {target_path} -> {resolved}")
             continue
-        if resolved != target_path or not resolved.is_relative_to(build_dir):
+        if (resolved != target_path or not resolved.is_relative_to(build_dir)
+                or not resolved.is_dir() or target_path.parent.resolve() != target_path.parent):
             print(f"  Skipping redirected cache: {target_path} -> {resolved}")
             continue
+        if dry_run:
+            print(f"  Would clean: {resolved}")
+            continue
         print(f"  Removing: {resolved}")
-        shutil.rmtree(resolved, ignore_errors=True)
+        shutil.rmtree(resolved)
         resolved.mkdir(parents=True, exist_ok=True)
-    print("Build cleanup completed successfully. (deliver/ and source files are untouched).")
+    print("Dry run complete. No files changed." if dry_run else "Build cache cleanup complete.")
 
 
 def main() -> None:
@@ -203,17 +219,41 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command")
 
     subparsers.add_parser("status", help="Inspect pipeline, junction, git isolation and course status")
+    init = subparsers.add_parser("init-lesson", help="Start a new lesson from the signed course master and its card")
+    init.add_argument("episode")
+    init.add_argument("--dry-run", action="store_true")
     sync_parser = subparsers.add_parser("sync", help="Synchronize COURSE_MAP.md to episode cards")
     sync_parser.add_argument("--modules", default=None, help="Comma-separated module IDs to sync (e.g. T1,T2,T3,T4). If omitted or with --all, syncs all.")
     sync_parser.add_argument("--all", action="store_true", help="Sync all 180 episodes across all modules")
-    subparsers.add_parser("clean-build", help="Clean reconstructible intermediate build artifacts")
+    clean = subparsers.add_parser("clean-build", help="Clean only the three shared caches")
+    clean.add_argument("--dry-run", action="store_true", help="Show targets without deleting anything")
 
     args = parser.parse_args()
     if not args.command:
         parser.print_help()
         sys.exit(1)
 
-    if args.command == "status":
+    if args.command == "init-lesson":
+        # ProjectSpec needs the same Pydantic version as CourseControl.
+        venv = WORKSPACE_ROOT / "CourseControl/.venv"
+        python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if python.is_file() and Path(sys.prefix).resolve() != venv.resolve():
+            sys.exit(subprocess.call([str(python), "-B", __file__, *sys.argv[1:]]))
+        sys.path.insert(0, str(WORKSPACE_ROOT / "CourseControl/src"))
+        from course_control.production.master import initialize, needs_reference
+        root = get_content_root().resolve()
+        target, policy = initialize(root, args.course, args.episode, args.dry_run)
+        print("Would initialize" if args.dry_run else "Initialized", target,
+              policy["version"], policy["theme"], policy["voice_bible"])
+        if needs_reference(args.course, args.episode):
+            folder = root / "projects" / args.course
+            course = yaml.safe_load((folder / "project.yaml").read_text(encoding="utf8"))["production"]["course"]
+            ref = course["production_reference"]
+            print("Accepted reference", ref["episode"], ref["edition"], folder / ref["guide"])
+        guide = root / "templates/render-standard/书籍拆解课程制作指南.md"
+        if guide.is_file():
+            print("Book-based course guide", guide)
+    elif args.command == "status":
         cmd_status(args)
     elif args.command == "sync":
         cmd_sync(args)
