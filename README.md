@@ -57,7 +57,7 @@ flowchart TD
         P2["<b>runtime/</b><br>课程总图 COURSE_MAP.md / 卡片集 episodes/"]
         P3["<b>lessons/</b><br>单集正文 slides.md / 逐字稿 / 分镜 storyboard.yaml"]
         P4["<b>knowledge/ & audio/</b><br>Docling 教材知识库 / 声线 Bible / 读音词典"]
-        P5["<b>build/</b><br>渲染过程帧 / 临时切片 (可一键清理)"]
+        P5["<b>build/</b><br>过程帧与历史制作源文件（禁止整体清理）"]
         P6["<b>deliver/</b><br>4K 成片 / 双语母带 / 最终课件包 (永久归档)"]
     end
 
@@ -77,9 +77,34 @@ python scripts/course_pipeline.py status
 # 2. 根据最新的 COURSE_MAP.md 毫秒级自动同步/更新/归档卡片槽位
 python scripts/course_pipeline.py sync --course automotive-aerodynamics
 
-# 3. 安全清理 build/ 过程缓存（释放几十 GB 磁盘空间，绝不碰 deliver/ 成片）
-python scripts/course_pipeline.py clean-build
+# 3. 预览三个缓存目录，去掉 --dry-run 才实际清理
+python scripts/course_pipeline.py clean-build --dry-run
 ```
+
+**历史兼容区，禁止清理**。汽车气动早期 POC 和 T0 至 T2-19 的 `build/<slug>/` 含制作源文件，禁止迁移、覆盖或按缓存删除。仅 `_engine-cache/`、`_logs/`、`_shared/tmp/` 属于 clean-build 白名单。T3-01 起制作输入存入内容根 `lessons/<slug>/`，单集缓存可重建，终稿在 `deliver/<slug>/`。
+
+## T3+ 默认母版
+
+**汽车空气动力学全系列** 从 T3-02 起，开工先读内容根 `projects/automotive-aerodynamics/project.yaml` 的 `production.course.production_reference` 和同目录《后续正课制作基准》。教学与验收对照 2026-12-14 确认的 T3-01 正课 `final-v2`。按本集课程卡重新确定核心问题、证据和时长。其他书籍拆解课程可直接参考内容根 `templates/render-standard/书籍拆解课程制作指南.md`，详见[课程项目合同](docs/课程开发管线-分层架构.md)。
+
+建课时 `course-reference.json` 记录本集课程卡、项目指南和已验收版本。预检与放行会核对这些输入。若变更，先对照差异修订本集方案，经复核后按新卡重新生成绑定、重做预检。禁止删除绑定、手改摘要或复用别集的检查结果。未接入本集渲染组件的骨架不能交付。
+
+从课程卡创建新课前，可运行 `python scripts/course_pipeline.py init-lesson T3-02 --dry-run` 查看目标路径。去掉 `--dry-run` 后，脚本校验内容根下 `templates/default-course.json` 指向的 V2 快照，复制课程配置、合成约束、版式与基线。已有目录禁止覆盖。其他课程用 `--course <course-id>` 放在子命令前。
+
+新课沿用 `analysis_light`、`wayne-en-v1` 和终稿合成层独占的底部 160 px。每集单独准备事实表和 Python 计算、复核模块，渲染读 `computed_data.json`。T3-01 正课入口在内容根 `lessons/t3-01-longitudinal-resistance/rebuild_course.py`，在本仓库根目录执行。正课声明 `build.variant: course`，缓存与旧样片隔离。
+
+### 合成渲染前
+
+新课初始化同时复制合成前检查说明和 `preflight.json`，汽车课还复制 `symbols.json`。按课程卡填写目标、动作和预期图示，接入实际组件抽帧。空表不能通过。T3-01 的参考流程在工作区根目录运行。
+
+```powershell
+$lesson = 'D:/CourseContent/lessons/t3-01-longitudinal-resistance'
+python -B "$lesson/rebuild_course.py" --preflight
+# 审看 build/<slug>/course/quality/preflight.html 和 preflight.json 后执行下一条
+python -B "$lesson/rebuild_course.py" --render-checked
+```
+
+先静音逐镜看因果、读图路径和显影顺序，再听数字与单位，检查双语同屏。预检失败或输入摘要变化会阻止渲染。预检不会代替成片解码和人工签核。
 
 ## 管线分层（2026-11-18）
 

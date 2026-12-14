@@ -162,7 +162,9 @@ class LessonPaths:
     def build_root(self) -> Path:
         if self.build_root_override is not None:
             return self.build_root_override.resolve()
-        return build_root_for(self.workspace, self.slug)
+        root = build_root_for(self.workspace, self.slug)
+        variant = self.lesson.build.variant
+        return root / variant if variant else root
 
     @property
     def delivery_root(self) -> Path:
@@ -229,4 +231,6 @@ class LessonPaths:
     def subtitles_path(self) -> Path | None:
         if not self.lesson.subtitles.enabled or not self.lesson.content.subtitles:
             return None
+        if (self.lesson_dir / "final-composition.json").is_file():
+            return self.build_root / "both.srt"
         return self.content_path(self.lesson.content.subtitles)

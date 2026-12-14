@@ -262,7 +262,8 @@
               "enum": [
                 "editorial_science",
                 "deep_space",
-                "engineering_studio"
+                "engineering_studio",
+                "analysis_light"
               ],
               "type": "string"
             },

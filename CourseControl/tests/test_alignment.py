@@ -14,6 +14,16 @@ def word(start: int, end: int, text: str) -> Word:
 
 
 class AlignmentTests(unittest.TestCase):
+    def test_numeric_unit_variants_preserve_values(self) -> None:
+        cue = {"index": 1, "start_ms": 0, "end_ms": 1500,
+               "en": "76.3 kilometers per hour"}
+        for variant in ("76 .3 km/h", "76.3kmh", "76.3 km per hour"):
+            result = align_cues([cue], [word(0, 1200, variant)])
+            self.assertEqual(result["mean_coverage"], 1.0)
+        for different in ("76 .8 km/h", "76.3 kg", "76.3 m per second"):
+            result = align_cues([cue], [word(0, 1200, different)])
+            self.assertLess(result["mean_coverage"], 1.0)
+
     def test_exact_match_has_full_coverage(self) -> None:
         cues = [{"index": 1, "start_ms": 0, "end_ms": 2000, "en": "self attention starts here"}]
         words = [

@@ -13,6 +13,13 @@ picture_bands:
   conclusion: [840, 920]
   footer: [920, 950]
 subtitle_band: [960, 1060]
+# Opt-in for lessons with final-composition.json. Half-open pixel ranges.
+# Legacy picture_bands remain unchanged. Only the compositor draws the footer.
+final_composition:
+  body: [0, 920]
+  en: [960, 1010]
+  zh: [1010, 1060]
+  background: "#0c1823"
 # Readability floor for burned captions (docs/生产合同.md §9). Position alone
 # does not make a caption readable: a CJK line at 30 px with a 1.4 outline
 # closes its strokes. The ASS checker enforces these.
