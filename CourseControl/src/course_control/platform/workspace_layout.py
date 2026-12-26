@@ -239,8 +239,32 @@ def is_course_lesson(workspace: Path, lesson_dir: Path) -> bool:
     return True
 
 
+def series_output(root: Path, area: str, slug: str, series: str = "") -> Path:
+    """Route managed series while keeping standalone layouts intact."""
+    import re
+    base = root / area
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", slug):
+        return base / slug
+    if not series:
+        if re.match(r"ep[0-9]{2}-|ai-routing-", slug):
+            series = "ai-physics-system-engineering"
+        elif re.match(r"t[0-9]+-|aero-ch1-", slug):
+            series = "automotive-aerodynamics"
+        elif slug in ("pilot-cross-draft", "lesson-smoke"):
+            series = "_experiments"
+        elif slug.startswith("south-sea-bubble") or slug in ("tulip-mania", "tulip-mania-v2", "mississippi-bubble", "latin-american-mania",
+                      "lemons-market-180s", "step2-cashflow-trap-30s"):
+            series = "economic-stories"
+    if series and re.fullmatch(r"[a-z0-9_-]+", series) and (base / series).is_dir():
+        folder = base / series
+        if folder.resolve() != base.resolve() / series:
+            raise ValueError("Unsafe series directory")
+        return folder / slug
+    return base / slug
+
+
 def build_root_for(workspace: Path, slug: str) -> Path:
-    return content_root(workspace) / "build" / slug
+    return series_output(content_root(workspace), "build", slug)
 
 
 def build_root(workspace: Path) -> Path:
@@ -250,7 +274,7 @@ def build_root(workspace: Path) -> Path:
 def delivery_root_for(workspace: Path, slug: str) -> Path:
     # Deliberately lexical: resolving here would follow a junction at
     # deliver/<slug> and let the package write outside the content root.
-    return content_root(workspace) / "deliver" / slug
+    return series_output(content_root(workspace), "deliver", slug)
 
 
 def runtime_root(workspace: Path) -> Path:

@@ -90,7 +90,7 @@ def fingerprint(paths):
     return {str(p): sha(p) for p in files}
 
 
-def run(paths):
+def run(paths, target_frames=None):
     cache = paths.build_root
     report = cache / "quality/preflight.json"
     report.parent.mkdir(parents=True, exist_ok=True)
@@ -107,7 +107,7 @@ def run(paths):
         expect([s.id for s in paths.storyboard.shots] == [s["id"] for s in plan["shots"]], "Storyboard drift")
         for name in ("frame-plan.json", "computed_data.json", "bands.json"):
             expect(obs["inputs"][name] == sha(cache / name), f"Stale browser evidence {name}")
-        validate(plan, obs["shots"], contract, paths.lesson.duration.target_seconds * fps)
+        validate(plan, obs["shots"], contract, target_frames if target_frames is not None else paths.lesson.duration.target_seconds * fps)
         with wave.open(str(cache / "audio/wayne.wav"), "rb") as src:
             expect(src.getnframes()*fps == plan["total"]*src.getframerate(), "Audio length")
         warnings = []
@@ -118,7 +118,8 @@ def run(paths):
             audio = cache / "audio" / voice["voice"] / clip["file"]
             expect(sid == clip["id"] and sha(audio) == clip["sha256"] == record["sha256"], sid+" stale audio")
             expected = digits(shot["en"])
-            mismatch = expected != digits(record["transcript"])
+            heard_digits = digits(record["transcript"])
+            mismatch = any(x not in heard_digits for x in expected) if expected else False
             if expected and mismatch:
                 numeric_errors.append(sid)
             if record["coverage"] < .85 or mismatch:

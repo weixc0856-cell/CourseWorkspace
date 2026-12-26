@@ -1,5 +1,5 @@
 version: 1
-updated: '2026-11-20'
+updated: '2026-12-26'
 layers:
   entry: 入口：第一次进入仓库先读这两份
   contract: 现行契约：机器可校验或必须遵守，变更需决策
@@ -307,3 +307,23 @@ documents:
   layer: contract
   status: current
   answers: 汽车空气动力学 180 节全书课程大纲地图正式冻结版（经原书逐项校验，总时长 2004 分钟）
+
+- path: course-search.md
+  layer: guide
+  status: current
+  answers: 课程与修订检索、只读来源追溯
+
+- path: economic-production-audit.md
+  layer: guide
+  status: current
+  answers: 经济史工序、回归检查和生产边界
+
+- path: t3-02-v5-industrial-handoff.md
+  layer: record
+  status: record
+  answers: T3-02 V5 工序交接记录
+
+- path: 经济与金融史-维基OSINT协同生产框架.md
+  layer: guide
+  status: current
+  answers: 经济与金融史选材、证据和授权复核

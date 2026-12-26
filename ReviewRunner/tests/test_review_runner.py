@@ -306,7 +306,8 @@ class CodeReviewTests(GitCase):
     def test_base_review_uses_merge_base_range(self) -> None:
         self.write("a.py", "base\n")
         self.commit("base")
-        self.git("branch", "main")
+        self.git("branch", "-M", "main")
+        self.git("checkout", "-b", "feature")
         self.write("a.py", "feature\n")
         self.write("b.py", "new\n")
         self.commit("feature")

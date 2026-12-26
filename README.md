@@ -1,5 +1,7 @@
 # CourseWorkspace 课程生产工作区
 
+三个系列的 `<series>` 取自内容根 `projects/<series>/project.yaml` 的 `project.id`。分集源文件在 `lessons/<slug>/`，过程文件在 `build/<series>/<slug>/`，交付在 `deliver/<series>/<slug>/`。从仓库根运行 `python -B scripts/series_catalog.py` 刷新导航。
+
 
 > **2026-12-10 状态**：7 套 Python 单元测试共 1,391 用例（含 `CourseControl`、`ModelingStudio`、`ContentQA`、`ManimSandbox`、`KnowledgeStudio`、`ReviewRunner`、`shared/ai_runtime`）+ Remotion/Motion TypeScript 类型检查与 `short-timing` 单测；`check_docs.py`、`check_paths.py`、`theme-check`、`separation` 全部纳入回归基线。仓库是**平台管线**；课程的计划、卡片、Claim 索引、声线与禁用词在内容根的 `projects/<course_id>/project.yaml`（ProjectSpec `production.course`），课程链先读它。生产检查（`release-check`、`release-approve`、`package`、`package-verify`）必须显式指定生产内容根。
 把人工撰写的课程内容转换成带动画与三维场景的成片视频，并在每一步留下可核验的证据。
@@ -16,6 +18,8 @@
 - **资料采集**：[docs/资料采集与预处理.md](docs/资料采集与预处理.md)
 
 ## 课程与项目材料
+
+经济史纪录片跨窗口接手时，先运行 `python -B -X utf8 scripts/documentary_handoff.py economic-stories brief`。将 `brief` 换成 `status` 读取机器可用状态，换成 `check` 运行离线管线自检。其他目录调用时用脚本绝对路径。无本机工具的窗口只接收经授权的交接文本与任务输入。执行和验收留在工作区。
 
 课程正文、系列方案、教材映射、讲稿与素材都在**内容根**（`<内容根>/lessons/`、`<内容根>/projects/`），不进仓库；结构、命名与备份约定见内容根自己的 README。远程仓库只保留生产系统、契约、夹具与规范。
 
@@ -81,7 +85,7 @@ python scripts/course_pipeline.py sync --course automotive-aerodynamics
 python scripts/course_pipeline.py clean-build --dry-run
 ```
 
-**历史兼容区，禁止清理**。汽车气动早期 POC 和 T0 至 T2-19 的 `build/<slug>/` 含制作源文件，禁止迁移、覆盖或按缓存删除。仅 `_engine-cache/`、`_logs/`、`_shared/tmp/` 属于 clean-build 白名单。T3-01 起制作输入存入内容根 `lessons/<slug>/`，单集缓存可重建，终稿在 `deliver/<slug>/`。
+**历史兼容区，禁止清理**。汽车气动早期 POC 和 T0 至 T2-19 的 `build/<series>/<slug>/` 含制作源文件，禁止迁移、覆盖或按缓存删除。仅 `_engine-cache/`、`_logs/`、`_shared/tmp/` 属于 clean-build 白名单。T3-01 起制作输入存入内容根 `lessons/<slug>/`，单集缓存可重建，终稿在 `deliver/<series>/<slug>/`。
 
 ## T3+ 默认母版
 
@@ -98,9 +102,10 @@ python scripts/course_pipeline.py clean-build --dry-run
 新课初始化同时复制合成前检查说明和 `preflight.json`，汽车课还复制 `symbols.json`。按课程卡填写目标、动作和预期图示，接入实际组件抽帧。空表不能通过。T3-01 的参考流程在工作区根目录运行。
 
 ```powershell
-$lesson = 'D:/CourseContent/lessons/t3-01-longitudinal-resistance'
+$contentRoot = python scripts/resolve_paths.py --content-root
+$lesson = "$contentRoot/lessons/t3-01-longitudinal-resistance"
 python -B "$lesson/rebuild_course.py" --preflight
-# 审看 build/<slug>/course/quality/preflight.html 和 preflight.json 后执行下一条
+# 审看 build/<series>/<slug>/course/quality/preflight.html 和 preflight.json 后执行下一条
 python -B "$lesson/rebuild_course.py" --render-checked
 ```
 
@@ -113,7 +118,7 @@ python -B "$lesson/rebuild_course.py" --render-checked
 平台管线层   本仓库：CourseControl / KnowledgeStudio / 渲染器 / shared schema / docs
 课程项目层   <内容根>/projects/<course_id>/project.yaml（ProjectSpec production.course）
 单集层       <内容根>/episodes/<ID>/card.yaml + <内容根>/lessons/<slug>/
-产物层       <内容根>/build/<slug>/ + <内容根>/deliver/<slug>/
+产物层       <内容根>/build/<series>/<slug>/ + <内容根>/deliver/<series>/<slug>/
 ```
 
 - 一个仓库服务多门学科；课程规模、计划、card 目录、Claim 索引、声线、禁用词都写在课程项目里，不写进仓库。
@@ -130,23 +135,23 @@ lessons/<slug>/                        课程契约：slides.md、lecture_notes.
         ▼
 CourseControl validate                 契约与路径检查（V-01~V-09）
         │
-        ├─ capture_slides    → build/<slug>/slides/           Reveal 逐页截图 + manifest
-        ├─ render:*          → build/<slug>/animation|blender  动画与三维成片
-        ├─ render:code_video → build/<slug>/animation/<project>.mp4  Code2Video 镜头
+        ├─ capture_slides    → build/<series>/<slug>/slides/           Reveal 逐页截图 + manifest
+        ├─ render:*          → build/<series>/<slug>/animation|blender  动画与三维成片
+        ├─ render:code_video → build/<series>/<slug>/animation/<project>.mp4  Code2Video 镜头
         ▼
-collect                                → build/<slug>/shots.json
+collect                                → build/<series>/<slug>/shots.json
         │
         ▼
-compose（staging + Remotion）           → build/<slug>/final/course-video.mp4
+compose（staging + Remotion）           → build/<series>/<slug>/final/course-video.mp4
         │
         ▼
-verify                                 → build/<slug>/final/build-report.json（V-10~V-22）
+verify                                 → build/<series>/<slug>/final/build-report.json（V-10~V-22）
         │
         ▼
-package                                → deliver/<slug>/（唯一最终交付包）
+package                                → deliver/<series>/<slug>/（唯一最终交付包）
 ```
 
-Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` 通过 core `Renderer`、帧接收器和 ffmpeg 直接产出 `build/<slug>/animation/<scene-stem>.mp4`；adapter 重试并 ffprobe，失败即 `fail`，不写 `skipped`。
+Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` 通过 core `Renderer`、帧接收器和 ffmpeg 直接产出 `build/<series>/<slug>/animation/<scene-stem>.mp4`；adapter 重试并 ffprobe，失败即 `fail`，不写 `skipped`。
 
 
 ## V2 契约与质量闭环（2026-11-13）
@@ -158,7 +163,7 @@ Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` �
 | 项目定义 | `project-validate` / `project-show` | `projects/<id>/project.yaml`；存量课由 `lesson.yaml` 合成 |
 | 制品索引 | `artifact-index` | `<内容根>/runtime/artifacts/<id>/registry.json` |
 | 运行记录 | `run-start` / `run-status` | `<内容根>/runtime/runs/<run-id>/run.json` |
-| 缺陷与修复计划 | `quality-diagnose` / `quality-repair-plan` | `build/<slug>/quality/defects.json`、`repair-plan.json` |
+| 缺陷与修复计划 | `quality-diagnose` / `quality-repair-plan` | `build/<series>/<slug>/quality/defects.json`、`repair-plan.json` |
 | 回归与证书 | `quality-regression` / `quality-certificate` | `regression.json`、`certificate.json` |
 | 知识概念层 | `knowledge-studio knowledge-ir-validate` / `curriculum-validate` | `knowledge-ir`、`curriculum` 契约 |
 
@@ -179,15 +184,15 @@ Motion Canvas 已是自动节点：`MotionStudio/scripts/render-headless.mjs` �
 | 目录 | 职责 | 产物 | 是否主流程 |
 | --- | --- | --- | --- |
 | `<内容根>/lessons/` | 课程唯一入口 | 双文件内容 + 契约 | 是 |
-| `CourseControl/` | 校验、调度、收集、报告；含 `director/` 与 `producer/` | `shots.json`、`build-report.json`、导演计划、制片清单、`deliver/<slug>/` 交付包 | 是 |
-| CourseControl 课件编译器 | 编译课件并交给 RemotionStudio 截图 | `build/<slug>/deck/` 与 `slides/` | 是 |
+| `CourseControl/` | 校验、调度、收集、报告；含 `director/` 与 `producer/` | `shots.json`、`build-report.json`、导演计划、制片清单、`deliver/<series>/<slug>/` 交付包 | 是 |
+| CourseControl 课件编译器 | 编译课件并交给 RemotionStudio 截图 | `build/<series>/<slug>/deck/` 与 `slides/` | 是 |
 | `MotionStudio/` | 结构动画（无头自动导出） | `animation/<stem>.mp4` | 是 |
 | `ManimSandbox/` | 数学动画备选 | `animation/*.mp4` | 否 |
 | `CodeVideoStudio/` | Code2Video Skill：动效/HTML/SVG 镜头 | `animation/<project>.mp4` + `VERIFY.md` | 是（镜头级） |
 | `BlenderStudio/` | 课程渲染任务（v1）+ 场景系统（v2） | `blender/*.png|mp4|blend` | 是（可选引擎） |
-| `RemotionStudio/` | 截图、staging、合成 | `build/<slug>/final/course-video.mp4`（临时）+ `deliver/<slug>/`（交付包） | 是 |
+| `RemotionStudio/` | 截图、staging、合成 | `build/<series>/<slug>/final/course-video.mp4`（临时）+ `deliver/<series>/<slug>/`（交付包） | 是 |
 | `ModelingStudio/` | 图片 → Blender 模型 | `workspace/jobs/<job>/` | 否（内部能力） |
-| `ContentQA/` | 内容审查（默认 Claude Code，API 可选） | `build/<slug>/review/` | 否（内部能力） |
+| `ContentQA/` | 内容审查（默认 Claude Code，API 可选） | `build/<series>/<slug>/review/` | 否（内部能力） |
 | `KnowledgeStudio/` | 教材拆页、目录校准、按页检索与引用 | `knowledge/` 与 Docling 资料区（本地，不入库） | 否（内部能力） |
 | `ReviewRunner/` | 独立代码与内容复核执行器（支持跨模型审查） | 复核报告 | 否（内部能力） |
 | `shared/ai_runtime/` | 跨进程锁、服务生命周期、任务记录、上下文预算 | `runtime/` | 支撑 |
@@ -226,7 +231,7 @@ uv run --project CourseControl course-control build --lesson <slug> --resume
 uv run --project CourseControl course-control stats --lesson <slug>
 uv run --project CourseControl course-control subtitles-qc --lesson <slug>
 uv run --project CourseControl course-control package --lesson <slug>
-uv run --project CourseControl course-control package-verify --package deliver/<slug>
+uv run --project CourseControl course-control package-verify --package deliver/<series>/<slug>
 
 # 编译课件，随后截图
 uv run --project CourseControl course-control deck-compile --lesson <slug>

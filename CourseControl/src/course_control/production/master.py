@@ -40,6 +40,8 @@ def course_reference(root: Path, course: str, episode: str, config: dict) -> dic
     if example["episode"] != ref.episode or not re.fullmatch(r"[a-z0-9-]+", example["slug"]):
         raise ValueError("Invalid reference card")
     delivery = root / "deliver" / example["slug"] / ref.edition
+    if not (delivery / "manifest.json").is_file():
+        delivery = root / "deliver" / course / example["slug"] / ref.edition
     manifest = delivery / "manifest.json"
     if sha(manifest) != ref.manifest_sha256:
         raise ValueError("Accepted course reference manifest changed")
