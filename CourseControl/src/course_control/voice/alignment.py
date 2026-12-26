@@ -67,7 +67,17 @@ def _tokens(text: str) -> list[str]:
     if re.search(r"[一-鿿]", text):
         normalized = text.translate(_TRAD_TO_SIMP)
         return [ch for ch in normalized if "一" <= ch <= "鿿" or ch.isalnum()]
-    cleaned = text.lower()
+    # Whisper may place the fractional part and abbreviated unit in separate
+    # word records, e.g. "76 .3 km/h". Preserve the digits for comparison.
+    cleaned = re.sub(r"(?<=\d)\s+\.(?=\d)", ".", text.lower())
+    cleaned = re.sub(r"(?<=\d)\s*,(?=\d{3}(?!\d))", "", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*[-–]\s*(?=\d+\s*%)", " to ", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*%", " percent", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*km\s*/?\s*h\b", " kilometers per hour", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*km\b", " kilometers", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*kg\b", " kilograms", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*m(?=\s+per second\b)", " meters", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*n\b", " newtons", cleaned)
     return re.findall(r"[a-z]+(?:'[a-z]+)?|[0-9]+(?:\.[0-9]+)?", cleaned)
 
 

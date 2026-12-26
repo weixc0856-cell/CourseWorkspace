@@ -43,6 +43,26 @@ def _course_chain_payload(workspace: Path, lesson_dir: Path) -> dict | None:
     }
 
 
+@app.command("import-research")
+def import_research_command(
+    project: str = typer.Option(..., "--project", "--project-id"),
+    lesson: str = typer.Option(..., "--lesson"),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    workspace: Path = typer.Option(Path.cwd(), "--workspace"),
+) -> None:
+    """Validate and import imports/research/<project> into a draft lesson."""
+    import yaml
+    from course_control.authoring.research import import_research
+    from course_control.platform.workspace_layout import content_root
+
+    try:
+        result = import_research(content_root(workspace.resolve()), project, lesson, dry_run=dry_run)
+    except (ValueError, OSError, RuntimeError, SyntaxError, yaml.YAMLError) as exc:
+        typer.echo(f"import-research failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 @app.command("ingest")
 def ingest_command(
     lesson: str = typer.Option(..., "--lesson"),

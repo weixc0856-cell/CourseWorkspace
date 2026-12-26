@@ -311,6 +311,19 @@
     "BuildOptions": {
       "additionalProperties": false,
       "properties": {
+        "variant": {
+          "anyOf": [
+            {
+              "const": "course",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant"
+        },
         "allow_manual_animation_export": {
           "default": true,
           "title": "Allow Manual Animation Export",
@@ -889,6 +902,7 @@
     "build": {
       "$ref": "#/$defs/BuildOptions",
       "default": {
+        "variant": null,
         "allow_manual_animation_export": true,
         "strict_layout": false,
         "storyboard_source": "storyboard"

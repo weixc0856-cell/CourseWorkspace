@@ -1,17 +1,17 @@
 """Enforce the build/ layout contract (docs/生产流水线-阶段与中间交付物.md §5).
 
-Top level accepts exactly three shared areas plus lesson slugs::
+Managed roots group lessons by project ID alongside shared tools and navigation::
 
     build/_engine-cache/   engine caches (rebuildable)
     build/_shared/         cross-lesson tool output, one subdirectory per tool
     build/_logs/           regression and run logs
-    build/<slug>/          one directory per lesson
+    build/<series>/<slug>/          one directory per lesson
 
 Loose files and ad-hoc folders fail: they are how three narration directories
 ended up side by side with no way to tell which was current.
 
 Inside a lesson the canonical stage directories are advisory; anything else is
-listed so it can be migrated under build/<slug>/tmp/ in the next round.
+listed so it can be migrated under build/<series>/<slug>/tmp/ in the next round.
 """
 from __future__ import annotations
 
@@ -104,7 +104,8 @@ def audit(
         if fixtures is not None and fixtures.is_dir()
         else set()
     )
-    project_slugs = project_ids(projects)
+    project_slugs = project_ids(projects if projects is not None else build.parent / "projects")
+    managed = bool(project_slugs & {"economic-stories", "automotive-aerodynamics", "ai-physics-system-engineering"})
     errors: list[str] = []
     advice: list[str] = []
     seen_lessons = 0
@@ -116,6 +117,22 @@ def audit(
                 f"{entry.name} is a junction or symlink, not a real directory"
             )
             continue
+        if managed:
+            if entry.is_file() and entry.name in {"index.html", "package.json", "pnpm-lock.yaml"}:
+                continue
+            if entry.is_dir():
+                if entry.name in {"css", "fonts", "katex", "node_modules"}:
+                    continue
+                if entry.name in project_slugs or entry.name == "_experiments":
+                    for child in entry.iterdir():
+                        if is_link(child) or child.suffix.lower() == ".lnk":
+                            errors.append(f"{entry.name}/{child.name} must not be a link")
+                        elif child.is_dir() and child.name in slugs:
+                            seen_lessons += 1
+                    continue
+                if entry.name in slugs and entry.name not in fixture_slugs:
+                    errors.append(f"{entry.name} belongs under its series directory")
+                    continue
         if entry.is_dir():
             if (
                 entry.name in SHARED
@@ -218,8 +235,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(errors)} entry/entries at build/ top level break the layout contract:")
         for line in errors:
             print(f"  {line}")
-        print("allowed: _engine-cache/ _shared/ _logs/ <lesson-slug>/ <project-id>/")
-        print("put transient output under build/_shared/<tool>/ or build/<slug>/tmp/")
+        print("Use declared project directories, shared assets and registered test fixtures.")
+        print("put transient output under build/_shared/<tool>/ or build/<series>/<slug>/tmp/")
         return 1
     print(f"build layout ok ({lesson_count} lesson dirs, {len(SHARED)} shared areas)")
     if advice:
@@ -260,6 +277,18 @@ def selftest() -> int:
         if audit(build, root / "lessons", root / "lessons", projects)[0]:
             print("selftest FAIL: a declared project id was rejected")
             return 1
+        managed_root = root / "managed"
+        (managed_root / "economic-stories" / "demo").mkdir(parents=True)
+        (managed_root / "index.html").touch()
+        (projects / "series").mkdir()
+        manifest = projects / "series" / "project.yaml"
+        manifest.write_text("project: {id: economic-stories}", encoding="utf-8")
+        if audit(managed_root, root / "lessons", projects=projects)[0]:
+            return 1
+        (managed_root / "demo").mkdir()
+        if not audit(managed_root, root / "lessons", projects=projects)[0]:
+            return 1
+        manifest.unlink()
         (build / "demo" / "stills-old").mkdir()
         clean_errors, advice, _ = audit(build, root / "lessons", root / "lessons", projects)
         if clean_errors or "demo/stills-old/" not in advice:

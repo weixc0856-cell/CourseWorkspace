@@ -42,7 +42,7 @@ TransitionKind = Literal["hard_cut", "fade", "dissolve", "match_cut", "wipe"]
 
 # Mirrors shared/design-tokens/themes.json.  Declaring a theme is optional and
 # never blocks a render; it only tells the scene which token set to read.
-SceneTheme = Literal["editorial_science", "deep_space", "engineering_studio"]
+SceneTheme = Literal["editorial_science", "deep_space", "engineering_studio", "analysis_light"]
 
 
 class Transition(StrictModel):
@@ -147,6 +147,8 @@ class Acceptance(StrictModel):
 
 
 class BuildOptions(StrictModel):
+    # A signed pilot can coexist with an independently timed full cut.
+    variant: Literal["course"] | None = None
     # Legacy switch; the Motion Canvas adapter now renders headlessly and ignores it.
     allow_manual_animation_export: bool = True
     # Fail the Manim render when runtime layout checks find overlaps/out-of-frame text.

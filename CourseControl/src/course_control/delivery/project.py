@@ -69,6 +69,16 @@ class SecondsRange(StrictModel):
         return self
 
 
+class CourseReference(StrictModel):
+    """An accepted edition is a teaching reference, never a publishing grant."""
+
+    episode: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    edition: str = Field(pattern=r"^[a-z0-9-]+$")
+    manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    accepted_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    guide: str = Field(min_length=1)
+
+
 class CoursePlan(StrictModel):
     lesson_count: CountRange = Field(default_factory=CountRange)
     lesson_seconds: SecondsRange = Field(default_factory=SecondsRange)
@@ -83,6 +93,7 @@ class CoursePlan(StrictModel):
     cards_dir: str | None = None
     claim_index: str | None = None
     voice_profile: str | None = None
+    production_reference: CourseReference | None = None
     forbidden_lesson_slugs: dict[str, str] = Field(default_factory=dict)
     forbidden_slide_terms: list[str] = Field(default_factory=list)
 

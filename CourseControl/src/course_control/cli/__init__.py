@@ -45,7 +45,7 @@ for _panel, _names in {
         "content-root content-audit separation layout-templates layout-validate"
     ),
     "Authoring": (
-        "ingest digest book-index brief outline script content-draft author-accept "
+        "ingest import-research digest book-index brief outline script content-draft author-accept "
         "narration-build shot-sheet storyboard-page storyboard-review"
     ),
     "Director & design": (

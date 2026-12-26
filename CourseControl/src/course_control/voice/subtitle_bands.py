@@ -10,6 +10,7 @@ overlap a footer or a conclusion line fails here instead of on screen.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -41,6 +42,29 @@ def load_bands(path: Path) -> dict:
     if not picture:
         raise BandError(f"{path}: picture_bands must not be empty")
     return data
+
+
+def final_bands(path: Path, theme: str | None = None) -> dict:
+    data = load_bands(path)
+    cfg = data["final_composition"]
+    areas = {k: cfg[k] for k in ("body", "en", "zh")}
+    areas["footer"] = data["picture_bands"]["footer"]
+    previous = 0
+    for name in ("body", "footer", "en", "zh"):
+        start, end = areas[name]
+        if not previous <= start < end <= data["canvas"][1]:
+            raise BandError(f"invalid or overlapping {name} band")
+        previous = end
+    if [areas["en"][0], areas["zh"][1]] != data["subtitle_band"]:
+        raise BandError("caption tracks disagree with subtitle band")
+    result = dict(areas=areas, canvas=data["canvas"], background=cfg["background"])
+    if theme is not None:
+        themes = json.loads(path.with_name("themes.json").read_text(encoding="utf-8"))["themes"]
+        if not isinstance(theme, str) or theme not in themes:
+            raise BandError(f"unknown composition theme: {theme}")
+        colors = themes[theme]["colors"]
+        result.update(theme=theme, colors=colors, background=colors["paper"])
+    return result
 
 
 def _styles(text: str) -> dict[str, dict]:

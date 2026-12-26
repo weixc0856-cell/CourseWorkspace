@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from typing import Iterable
 
+import yaml
+
 from course_control.direction.animation_score import score as motion_score
 from course_control.quality.evidence import normalize_dimensions
 from course_control.direction.beats import load_segments, load_sheet, validate_sheet_report
@@ -228,6 +230,32 @@ def incomplete_checks(paths) -> list[dict]:
                 }
             )
     media = _read_json(paths.build_root / "quality" / "media-qc.json") or {}
+    lesson_dir = getattr(paths, "lesson_dir", None)
+    from course_control.production.master import needs_reference, verify_baseline
+    config = getattr(paths, "lesson", None)
+    required = needs_reference(getattr(config, "course_id", None), getattr(config, "episode_id", None))
+    if lesson_dir and (required or (lesson_dir / "course-reference.json").exists()
+                       or (lesson_dir / "production-baseline.json").is_file()):
+        try:
+            if required and not (lesson_dir / "production-baseline.json").is_file():
+                raise ValueError("Missing course production-baseline.json")
+            if (lesson_dir / "preflight.json").is_file():
+                from course_control.quality.preflight import verify_current
+                verify_current(paths)
+            else:
+                verify_baseline(paths)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError) as exc:
+            failures.append({"source": "production-baseline", "id": "master.identity", "detail": str(exc)})
+    if lesson_dir and (lesson_dir / "final-composition.json").is_file():
+        report = _read_json(paths.build_root / "quality" / "frame-collision.json") or {}
+        video = Path(str(media.get("video") or ""))
+        if (not any(isinstance(c, dict) and c.get("id") == "media.frame_collision"
+                    for c in media.get("checks") or [])
+                or not report.get("required") or len(report.get("samples") or []) != report["required"]
+                or _status(report) not in {"pass", "warn"} or not video.is_file()
+                or report.get("sha256") != _sha256(video)):
+            failures.append({"source": "media-qc", "id": "media.frame_collision",
+                             "detail": "missing, incomplete or stale decoded-frame evidence"})
     for check in media.get("checks") or []:
         if not isinstance(check, dict):
             continue

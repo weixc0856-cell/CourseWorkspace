@@ -21,6 +21,8 @@ export type AnnotatedFigureProps = {
   source?: string;
   overlays?: FigureOverlay[];
   duration?: number;
+  /** Embed the original + image-space overlays without the legacy page chrome. */
+  inlineSize?: {width: number; height: number};
 };
 
 const BOX = {w: 1668, h: 580};
@@ -33,20 +35,37 @@ export const AnnotatedFigure: React.FC<AnnotatedFigureProps> = ({
   title = 'Pressure, not paint',
   source = 'Original source figure',
   overlays = [],
+  inlineSize,
   duration = 5,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
   const appear = ease(t / 0.7);
-  const scale = Math.min(BOX.w / imageWidth, BOX.h / imageHeight);
+  const box = inlineSize ? {w: inlineSize.width, h: inlineSize.height} : BOX;
+  const scale = Math.min(box.w / imageWidth, box.h / imageHeight);
   const rect = {
     w: imageWidth * scale,
     h: imageHeight * scale,
-    x: (BOX.w - imageWidth * scale) / 2,
-    y: (BOX.h - imageHeight * scale) / 2,
+    x: (box.w - imageWidth * scale) / 2,
+    y: (box.h - imageHeight * scale) / 2,
   };
   const panel = {left: 96, top: 270, width: 1728, height: 640, pad: 30};
+  const Figure = (
+    <div style={{position:'relative',width:box.w,height:box.h}}>
+      <Img src={image.startsWith('data:') ? image : staticFile(image)}
+        style={{position:'absolute',left:rect.x,top:rect.y,width:rect.w,height:rect.h}} />
+      {inlineSize && overlays.map((o,i) => {
+        if (o.kind !== 'spotlight') return null;
+        const p = ease((t - (o.at ?? 0.6)) / 0.6);
+        if (!p) return null;
+        return <div key={i} style={{position:'absolute',left:rect.x + o.x*scale,top:rect.y + o.y*scale,
+          width:o.w*scale,height:o.h*scale,border:'4px solid #ec6936',boxSizing:'border-box',
+          borderRadius:8,opacity:p,background:'rgba(255,170,50,.10)'}}/>;
+      })}
+    </div>
+  );
+  if (inlineSize) return Figure;
   return (
     <SceneFrame
       style={{

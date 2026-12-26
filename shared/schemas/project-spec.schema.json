@@ -119,6 +119,17 @@
           "default": null,
           "title": "Voice Profile"
         },
+        "production_reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CourseReference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "forbidden_lesson_slugs": {
           "additionalProperties": {
             "type": "string"
@@ -135,6 +146,46 @@
         }
       },
       "title": "CoursePlan",
+      "type": "object"
+    },
+    "CourseReference": {
+      "additionalProperties": false,
+      "description": "An accepted edition is a teaching reference, never a publishing grant.",
+      "properties": {
+        "episode": {
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Episode",
+          "type": "string"
+        },
+        "edition": {
+          "pattern": "^[a-z0-9-]+$",
+          "title": "Edition",
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Manifest Sha256",
+          "type": "string"
+        },
+        "accepted_on": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Accepted On",
+          "type": "string"
+        },
+        "guide": {
+          "minLength": 1,
+          "title": "Guide",
+          "type": "string"
+        }
+      },
+      "required": [
+        "episode",
+        "edition",
+        "manifest_sha256",
+        "accepted_on",
+        "guide"
+      ],
+      "title": "CourseReference",
       "type": "object"
     },
     "DeliverySpec": {

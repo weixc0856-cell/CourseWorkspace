@@ -300,6 +300,9 @@ def run_media_qc(
             )
     subtitle_rel = paths.lesson.content.subtitles
     subtitle_path = paths.subtitles_path() if paths.lesson.subtitles.enabled else None
+    final_bands = (paths.lesson_dir / "final-composition.json").is_file()
+    if final_bands:
+        subtitle_rel = "both.srt"
     if paths.lesson.subtitles.enabled and paths.lesson.subtitles.mode == "word":
         pass
     elif not paths.lesson.subtitles.enabled or not subtitle_rel or subtitle_path is None:
@@ -379,7 +382,14 @@ def run_media_qc(
                 )
             )
 
+    if final_bands:
+        from .frame_collision import audit
+
+        result = audit(workspace, paths.build_root, video)
+        checks.append(_check("media.frame_collision", result["status"], result["detail"]))
     statuses = [check["status"] for check in checks]
+    if "FAIL" in statuses:
+        return finish(BLOCKED)
     if BLOCKED in statuses:
         return finish(BLOCKED)
     if INCOMPLETE in statuses:
