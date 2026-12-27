@@ -191,6 +191,10 @@ $env:PYTHONPATH='scripts'
 
 ## P3 现有组件初查
 
+[外部制作能力注册表与复现](../integrations/README.md)提供四仓库固定快照、静态检查和隔离接口测试。仅供候选评估，不改变单集授权。
+
+P3 选型与 P5 跨批次回归见[多风格生产与项目组评审计划](economic-style-review.md)。待人工评审，未改变单集权限与基线。
+
 先复用 RemotionStudio/src/components/AnnotatedFigure.tsx 的 inlineSize 和原图坐标标注，验证横竖原件、不同比例容器与字幕安全区，再评估是否需要 DocumentFocus。chapter/EvidenceScene.tsx 使用课程场景外框，short/PaperHighlightBox.tsx 是短片组件，不能直接推定适合长片。Chain.tsx 与 MechanismDiagram.tsx 为封装入口，需继续读 CardScene 和 MechanismScene 的实际实现。MotionImage.tsx 支持推拉，不能用机械运动绕过静图复审。上述仅为源码盘点，未验收视觉效果。下一步使用独立测试数据验证，不改第二集。
 
 ## P3 首项验证 · DocumentFocus

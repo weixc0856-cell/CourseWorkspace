@@ -67,7 +67,17 @@ jobs:
         shell: pwsh
         run: uv run --project CourseControl course-control vendor-sync --workspace .
 
+      - name: Framework regression
+        shell: pwsh
+        run: |
+          & ./CourseControl/.venv/Scripts/python.exe -m unittest discover -s integrations
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./CourseControl/.venv/Scripts/python.exe -m unittest discover -s scripts -p 'test_*review.py'
+
       - name: Unit tests
+        env:
+          CI_CONSOLE_EVENT_LOG: ${{ runner.temp }}/ci-console-events.log
+          CI_CONSOLE_CONTEXT_LOG: ${{ runner.temp }}/ci-console-context.log
         shell: powershell
         run: |
           $projects = @("CourseControl", "ModelingStudio", "shared/ai_runtime", "ContentQA", "ManimSandbox", "KnowledgeStudio", "ReviewRunner")
@@ -86,7 +96,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: console-events
-          path: build/ci-console-*.log
+          path: ${{ runner.temp }}/ci-console-*.log
           if-no-files-found: ignore
 
       - name: Check documentation and hygiene

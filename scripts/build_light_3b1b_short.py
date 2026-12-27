@@ -24,7 +24,7 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 from resolve_paths import get_content_root
 
 CONTENT_ROOT = get_content_root()
-MANIM_PYTHON = WORKSPACE_ROOT / "ManimSandbox" / ".venv" / "Scripts" / "python.exe"
+MANIM_PROJECT = WORKSPACE_ROOT / "ManimSandbox"
 
 
 def fmt_ass_time(seconds: float) -> str:
@@ -180,7 +180,7 @@ def main() -> None:
         print(f"[2/4] Rendering 1080x1920 Manim scene {args.scene_class}...")
         subprocess.run(
             [
-                str(MANIM_PYTHON),
+                "uv", "run", "--locked", "--project", str(MANIM_PROJECT), "python",
                 "-m",
                 "manim",
                 "render",

@@ -1,0 +1,158 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<title>交易与航线 · 隔离审片</title>
+<style>
+body{max-width:1080px;margin:24px auto;padding:0 16px;background:#eff3f5;color:#183248;font:16px/1.6 system-ui}
+button,select,input,textarea{font:inherit;color:inherit;padding:6px;border:1px solid #abc;border-radius:5px;background:white}
+button{cursor:pointer;padding:6px 16px}button:hover{background:#def}
+svg,textarea{width:100%;display:block;box-sizing:border-box;margin:12px 0}
+nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#time{flex:1}
+small{color:#486477}svg{font-family:Arial,sans-serif}
+</style>
+<h2>货与钱的去向　<small>独立试验 / 虚构数据 / 静音 / 待评审</small></h2>
+<nav><select id="sample"></select><select id="task"><option>运输与付款 · A/B</option><option>合同与收据 · C/D</option></select><button id="swap">切换版本</button><b id="version"></b>
+<button id="play">播放</button><input id="time" type="range" min="0" max="359" value="0"><output id="clock"></output></nav>
+<svg viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<p id="question">先看完整段。货从哪里运到哪里？谁付了多少，还欠多少？记录最难看懂的一帧，再切换版本。</p>
+<input id="person" placeholder="评审人及角色"> <select id="category"><option>观察</option><option>看不懂</option><option>事实或证据</option><option>节奏与可读性</option><option>建议保留</option></select> <button id="mark">记录当前帧</button>
+<textarea id="notes" rows="5" placeholder="填写实际理解、退回原因及修改建议。切换版本前先记录。"></textarea>
+<button id="save">导出本次观察记录</button>　<small>关闭前请导出。记录不代表放行。</small>
+<script>
+const $=id=>document.getElementById(id), svg=document.querySelector('svg');
+const cases=[
+ ['双港','Westport','Eastbay',100,30],
+ ['长地名与大额','Northumberland Harbour','Saint Catherine Island',12500000,4750000],
+ ['反向运输','Alder Point','Port Reed',850,205,true]
+].map(([title,left,right,total,paid,reverse=false])=>({title,left,right,total,paid,reverse,source:'fictional-v1'}));
+cases.forEach((c,i)=>$('sample').add(new Option(c.title,i)));
+const money=n=>n.toLocaleString('en-US');
+const navy='#15344e',blue='#1164aa',rust='#ae4920';
+function label(x,y,s,size=44,color=navy,anchor='middle'){
+ const t=document.createElementNS(svg.namespaceURI,'text');
+ t.textContent=s;
+ for(const [k,v] of Object.entries({x,y,'font-size':size,fill:color,'text-anchor':anchor}))t.setAttribute(k,v);
+ return t.outerHTML;
+}
+// The simulated contract and receipt are the only evidence in this exercise.
+function evidence(c,mode,f){
+ const paper=mode===2, receipt=f>=150, due=f>=260;
+ const ease=start=>1-(1-Math.min(1,Math.max(0,(f-start)/22)))**3;
+ const line=(x,y,w,color)=>`<rect x="${x}" y="${y}" width="${w}" height="5" fill="${color}"/>`;
+ const balance=money(c.total-c.paid);
+ let art='<rect width="1920" height="1080" fill="#edf1f4"/>';
+ art+=label(96,69,'FICTIONAL RECORDS     /     02',29,blue,'start')+
+ label(96,157,due?'Does a due date prove payment?':receipt?'What does the receipt prove?':'What did the buyer promise?',62,navy,'start');
+ const events=[
+   ['01   /   DAY 1','Contract signed','Agreed price',money(c.total),navy],
+   ['02   /   DAY 3','Receipt issued','Payment recorded',money(c.paid),blue],
+   ['03   /   DAY 30','Balance due','No further receipt','Unconfirmed',rust]
+ ];
+ if(paper){
+   for(let i=0;i<(receipt?2:1);i++){
+     const x=100+i*888,[date,title,term,value,color]=events[i];
+     const offset=30*(1-ease(i?150:0));
+     art+=`<g transform="translate(${x} ${232+offset})">
+       <rect x="7" y="9" width="820" height="465" fill="#d7dfe4"/>
+       <rect width="820" height="465" fill="${i?'#ffffff':'#fffaf0'}"/>
+       <path d="M42 94H778 M42 372H778" stroke="#a7b1b7" stroke-width="2" stroke-dasharray="7 5"/>
+       <rect x="42" y="283" width="${480*ease(i?161:12)}" height="56" fill="${i?'#d5eafb':'#f5e2ae'}"/></g>`;
+     const y=232+offset;
+     art+=label(x+45,y+62,date,30,color,'start')+label(x+45,y+164,title,51,color,'start')+
+       label(x+45,y+232,term,34,navy,'start')+label(x+45,y+328,value,68,navy,'start')+
+       label(x+45,y+429,i?'Buyer to seller':'Remainder due on day 30',33,color,'start');
+   }
+ }else{
+   art+=line(350,409,1220,'#c3ced7')+line(350,409,610*(ease(128)+ease(238)),blue);
+   for(let i=0;i<(due?3:receipt?2:1);i++){
+     const x=350+i*610,[date,title,term,value,color]=events[i];
+     art+=label(x,310,date,33,color)+`<circle cx="${x}" cy="411" r="21" fill="${color}" stroke="white" stroke-width="7"/>`+
+       label(x,523,title,47,color)+label(x,598,term,35)+label(x,678,value,52,color);
+   }
+ }
+ art+=line(96,760,1728,navy);
+ if(due)art+=label(96,846,'DAY 30    /    No proof of further payment',42,rust,'start')+
+   label(1815,846,'Unverified amount   '+balance,42,navy,'end');
+ else art+=label(96,846,receipt?'Compare the receipt with the agreed price.':'The price alone cannot establish payment.',42,navy,'start');
+ return art;
+}
+function draw(c,b,f){
+ svg.replaceChildren();
+ if(c.source!=='fictional-v1'||![c.left,c.right].every(s=>typeof s==='string'&&s.trim())||
+    ![c.total,c.paid].every(Number.isSafeInteger)||c.paid<0||c.paid>c.total||c.total<=0)
+    throw Error('Invalid trial input or missing source');
+ const dir=c.reverse?-1:1, paid=f>=150;
+ const progress=start=>Math.max(0,Math.min(1,(f-start)/80));
+ function route(y,d,color,p,caption){
+   const bend=b?-105:0;
+   const x=960+d*(p-.5)*980,cy=y+4*bend*p*(1-p);
+   return `<path d="M${960-d*490} ${y} Q960 ${y+2*bend} ${960+d*490} ${y}" fill="none" stroke="${color}" stroke-width="7" stroke-dasharray="15 10"/>
+   <path d="M-24 -18 L22 0 L-24 18Z" transform="translate(${x} ${cy}) scale(${d} 1)" fill="${color}"/>`+
+   label(960,y+bend-40,caption,42,color);
+ }
+ let art='<rect width="1920" height="1080" fill="#f8fafb"/>';
+ if(b)art+=`<path fill="#dfe9e5" d="M0 188 H300 L408 280 369 431 452 553 322 704 H0Z M1920 188 H1590 L1510 315 1564 460 1480 592 1630 704 H1920Z"/>
+ <path stroke="#9cb5c1" stroke-width="2" opacity=".32" d="M0 320H1920 M0 450H1920 M0 640H1920 M640 188V704 M1280 188V704"/>`;
+ art+=label(88,70,'TRADE   /   FICTIONAL EXAMPLE',30,blue,'start')+
+ label(88,150,f<150?'Which way do the goods travel?':f<260?'Who pays whom?':'How much is still due?',62,navy,'start');
+ for(const [x,name,seller] of [[255,c.left,dir===1],[1665,c.right,dir===-1]]){
+   art+=label(x,428,name,35)+label(x,492,seller?'SELLER':'BUYER',30,blue);
+ }
+ art+=route(398,dir,blue,progress(20),'GOODS');
+ if(paid)art+=route(663,-dir,rust,progress(150),'PAYMENT   '+money(c.paid));
+ art+='<path d="M88 738H1832" stroke="#abc" stroke-width="3"/>';
+ for(const [i,key,value] of [[0,'PRICE',c.total],[1,'PAID',paid?c.paid:null],[2,'STILL DUE',f>=260?c.total-c.paid:null]]){
+   art+=label(340+i*620,795,key,30)+label(340+i*620,879,value===null?'—':money(value),66,i===1?rust:navy);
+ }
+ svg.innerHTML=b>=2?evidence(c,b,f):art;
+ for(const t of svg.querySelectorAll('text')){
+   const box=t.getBBox();
+   if(box.x<30||box.x+box.width>1890||box.y+box.height>920){
+     svg.replaceChildren();throw Error('Unsafe label: '+t.textContent);
+   }
+ }
+}
+let variant=0,run=0;
+const tradePrompt=$('question').textContent;
+function show(){
+ const f=+$('time').value;
+ $('clock').value=(f/30).toFixed(2)+' s';
+ const mode=2*$('task').selectedIndex+variant;
+ $('version').textContent='ABCD'[mode];
+ draw(cases[$('sample').value],mode,f);
+}
+function stop(){cancelAnimationFrame(run);run=0;$('play').textContent='播放'}
+$('play').onclick=()=>{
+ if(run)return stop();
+ if(+$('time').value===359)$('time').value=0;
+ const start=performance.now(),base=+$('time').value;
+ $('play').textContent='暂停';
+ function step(t){
+   const f=Math.min(359,base+Math.floor((t-start)*.03));
+   $('time').value=f;show();
+   if(f===359)stop();else run=requestAnimationFrame(step);
+ }
+ run=requestAnimationFrame(step);
+};
+$('swap').onclick=()=>{stop();variant^=1;show()};
+$('time').oninput=()=>{stop();show()};
+$('sample').onchange=()=>{stop();$('time').value=0;show()};
+$('task').onchange=()=>{
+ stop();variant=0;$('time').value=0;
+ $('question').textContent=$('task').selectedIndex?'合同约定多少？收据能证明多少？第 30 天能否断言余款已付或未付？请记录依据和最弱帧。':tradePrompt;
+ show();
+};
+const marks=[];
+$('mark').onclick=()=>{
+ stop();
+ const mark={sample:cases[$('sample').value].title,variant:$('version').textContent,
+   frame:Number($('time').value),fps:30,category:$('category').value};
+ marks.push(mark);
+ $('notes').value+='\n#'+marks.length+' '+mark.sample+' '+mark.variant+' · frame '+mark.frame+' / 30 fps · '+mark.category+'　';
+ $('notes').focus();
+};
+$('save').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({trial:document.title,date:new Date(),reviewer:$('person').value,marks,notes:$('notes').value},null,2)]));
+ a.download='style-observations.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+show();
+</script></html>

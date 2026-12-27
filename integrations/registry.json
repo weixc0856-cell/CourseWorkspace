@@ -1,0 +1,51 @@
+{
+  "explainer-video": {
+    "repo": "doorlessai/explainer-video",
+    "commit": "59c67820c7d50dedc981f2fb9fe688d1c129d707",
+    "license": "LICENSE",
+    "mode": "isolated-interface",
+    "entries": {
+      "render": "core/render/render-video.mjs",
+      "browser": "core/render/browser.mjs",
+      "readcheck": "core/render/readcheck.mjs",
+      "dependencies": "package-lock.json"
+    }
+  },
+  "remotion-maps": {
+    "repo": "remotion-dev/claude-code-plugin",
+    "commit": "64def5e630b63ded243e90bbf5f93fa7f066c4fb",
+    "license": ".claude-plugin/plugin.json",
+    "mode": "reference",
+    "entries": {
+      "maps": "skills/remotion-maps/SKILL.md",
+      "static": "skills/remotion-maps/techniques/static-map/TECHNIQUE.md",
+      "maplibre": "skills/remotion-maps/techniques/maplibre/TECHNIQUE.md",
+      "mapbox": "skills/remotion-maps/techniques/mapbox/TECHNIQUE.md",
+      "maptiler": "skills/remotion-maps/techniques/maptiler/TECHNIQUE.md",
+      "cesium": "skills/remotion-maps/techniques/cesium/TECHNIQUE.md"
+    }
+  },
+  "creator-generalist": {
+    "repo": "codepawl/creator-generalist",
+    "commit": "f97bca7f009eb50255a9fddbb63a81c6e432c7d2",
+    "license": "LICENSE",
+    "mode": "isolated-qa",
+    "entries": {
+      "art": "plugins/2d-generalist/skills/2d-generalist/SKILL.md",
+      "qa": "plugins/2d-generalist/skills/2d-generalist/scripts/check_render.py",
+      "look": "plugins/2d-generalist/skills/2d-generalist/scripts/compare_look.py"
+    }
+  },
+  "travel-animation": {
+    "repo": "topmonroe9/travel-animation",
+    "commit": "840029273c420ed68e1483eb6c4d2ea464eb5109",
+    "license": "LICENSE",
+    "mode": "reference",
+    "entries": {
+      "camera": "src/timeline.js",
+      "geometry": "src/geo.js",
+      "tiles": "src/scene.js",
+      "export": "src/exporter.js"
+    }
+  }
+}
