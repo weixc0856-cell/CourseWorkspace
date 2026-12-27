@@ -1,7 +1,7 @@
 # 文档地图
 
 > 本文件由 `scripts/check_docs.py --write` 从 `文档地图.yaml` 生成，不要手改。
-> 最后更新：2026-12-26
+> 最后更新：2026-12-27
 
 先读四份，其余按问题查表。**记录层不是指令**：审计、评估、交付记录与草案只说明当时看到了什么。
 
@@ -71,12 +71,15 @@
 - [creative/叙事设计与观众留存规范.md](creative/叙事设计与观众留存规范.md)：长视频叙事骨架、Shorts 与 A/B 质量门
 - [creative/编辑口吻与反讽指南.md](creative/编辑口吻与反讽指南.md)：调查、解释、反讽的主次与边界
 - [economic-production-audit.md](economic-production-audit.md)：经济史工序、回归检查和生产边界
+- [economic-style-review.md](economic-style-review.md)：隔离风格试验与项目组人工评审流程
+- [pipeline-entry.md](pipeline-entry.md)：流水线诊断、合成回归、调用统计与迁移恢复
 - [product/跨学科生产能力矩阵与能力边界规范.md](product/跨学科生产能力矩阵与能力边界规范.md)：学科 × 内容类型 × 能力边界
 - [v2/生产方向-00-总览.md](v2/生产方向-00-总览.md)：三条产品线的分工、共用以外的差异与共用流程
 - [v2/生产方向-01-完整课程.md](v2/生产方向-01-完整课程.md)：10–20 分钟书籍/学科课程的生产方式
 - [v2/生产方向-02-新闻调查.md](v2/生产方向-02-新闻调查.md)：4–12 分钟新闻调查的生产方式
 - [v2/生产方向-03-三分钟Vibe.md](v2/生产方向-03-三分钟Vibe.md)：2–4 分钟知识动画的生产方式
 - [v2/预览与发布双模式-实施计划.md](v2/预览与发布双模式-实施计划.md)：Preview/Release 双模式、P0/P1/P2 与 release-check
+- [workspace-slimming.md](workspace-slimming.md)：框架清理范围、归档与恢复步骤
 - [专业书籍转工业级课程内容划分方法论.md](专业书籍转工业级课程内容划分方法论.md)：大部头专著转化为工业级课程的内容划分定律、认知装箱、工程闭环与编译管线
 - [公式排版规范.md](公式排版规范.md)：FormulaSpec 唯一源与四道门
 - [制片层.md](制片层.md)：订单、授权、用量与增量重建

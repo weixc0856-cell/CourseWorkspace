@@ -6,6 +6,7 @@
 > **2026-12-10 状态**：7 套 Python 单元测试共 1,391 用例（含 `CourseControl`、`ModelingStudio`、`ContentQA`、`ManimSandbox`、`KnowledgeStudio`、`ReviewRunner`、`shared/ai_runtime`）+ Remotion/Motion TypeScript 类型检查与 `short-timing` 单测；`check_docs.py`、`check_paths.py`、`theme-check`、`separation` 全部纳入回归基线。仓库是**平台管线**；课程的计划、卡片、Claim 索引、声线与禁用词在内容根的 `projects/<course_id>/project.yaml`（ProjectSpec `production.course`），课程链先读它。生产检查（`release-check`、`release-approve`、`package`、`package-verify`）必须显式指定生产内容根。
 把人工撰写的课程内容转换成带动画与三维场景的成片视频，并在每一步留下可核验的证据。
 
+- **工程维护**：[流水线与迁移](docs/pipeline-entry.md) · [外部候选库](integrations/README.md) · [清理与恢复](docs/workspace-slimming.md)
 - **文档索引**：[docs/README.md](docs/README.md)
 - **唯一产品基线**：[docs/PRD.md](docs/PRD.md)
 - **架构与契约**：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

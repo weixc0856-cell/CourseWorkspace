@@ -1,5 +1,5 @@
 version: 1
-updated: '2026-12-26'
+updated: '2026-12-27'
 layers:
   entry: 入口：第一次进入仓库先读这两份
   contract: 现行契约：机器可校验或必须遵守，变更需决策
@@ -312,6 +312,21 @@ documents:
   layer: guide
   status: current
   answers: 课程与修订检索、只读来源追溯
+
+- path: pipeline-entry.md
+  layer: guide
+  status: current
+  answers: 流水线诊断、合成回归、调用统计与迁移恢复
+
+- path: workspace-slimming.md
+  layer: guide
+  status: current
+  answers: 框架清理范围、归档与恢复步骤
+
+- path: economic-style-review.md
+  layer: guide
+  status: current
+  answers: 隔离风格试验与项目组人工评审流程
 
 - path: economic-production-audit.md
   layer: guide
