@@ -70,6 +70,16 @@ def format_validation_error(exc: ValidationError, source: str) -> str:
     return "\n".join(lines)
 
 
+def mix_source(paths: "LessonPaths") -> Path:
+    """Use the configured subtitle mode even if an older captioned file remains."""
+    captions = paths.lesson.subtitles
+    burned = captions.enabled and captions.render == "burn_in"
+    final = paths.build_root / "final"
+    captioned = final / "course-video-captioned.mp4"
+    # Preserve clean-master loudness checks before the burn stage is available.
+    return captioned if burned and captioned.is_file() else final / "course-video.mp4"
+
+
 @dataclass
 class LessonPaths:
     workspace: Path

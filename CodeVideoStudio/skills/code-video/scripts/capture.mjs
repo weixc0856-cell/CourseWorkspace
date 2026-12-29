@@ -6,6 +6,7 @@
 // Rasterisation defaults to SwiftShader (portable, machine-independent).
 // --gpu opts into the host GPU; only use it when the capture is re-verified on
 // that machine (see each shot's VERIFY.md determinism row).
+import {browserOptions} from '../../../../scripts/shared-browser.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,7 +86,7 @@ let ffCode = 0;
 try {
   try { lib = await load('playwright'); } catch { lib = null; }
   if (lib) {
-    browser = await lib.chromium.launch({ args: glArgs });   // launch errors (missing system libs) surface here
+    browser = await lib.chromium.launch({ ...browserOptions(), args: glArgs });   // launch errors (missing system libs) surface here
     page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   } else {
     const puppeteer = (await load('puppeteer')).default;      // throws if neither is installed

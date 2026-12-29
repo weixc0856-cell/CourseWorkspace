@@ -54,7 +54,7 @@
 19. **Claude Code 是默认文本后端。** 课程文本生产、字幕翻译、ContentQA 默认走 Claude Code（`--tools=`）；不可用即 `blocked`，只有 `claude_code_fallback: local_first` 才可回退，禁止静默降级。
 20. **上下文硬上限 64K。** 禁止把整本书或整段历史塞进一次请求。
 21. **片头片尾不影响正片。** 只允许线性拼接；正片的视频、音频、字幕与时间线是原子资产，不裁剪、不重编码、不交叉淡化。品牌默认关闭。
-22. **本地 FLUX.3 只出静帧**，图生视频写死禁用。动态画面走 Blender 或 Remotion，最终由 FFmpeg 编码。
+22. **本地生图（`Z-Image Turbo` / `Ideogram 4.6 Dev`，经共享底座）只出静帧**，图生视频写死禁用。动态画面走 Blender 或 Remotion，最终由 FFmpeg 编码。
 
 ### D. 新闻与调查（做新闻类前必读）
 

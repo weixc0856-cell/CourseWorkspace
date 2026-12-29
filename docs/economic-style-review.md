@@ -1,5 +1,24 @@
 # 经济史多风格生产与项目组评审计划
 
+## 2026-12-28 隔离回归更新
+
+本次沿用本地虚构交易原型，入口为工程根下的 `runtime/integration-checks/style-validation-20261228/index.html`。原有三例分别检查运输与付款 A/B、合同与收据 C/D。测试另注入一例全额结清，只测 A/B，报告的 inputs 中可查，未加入评审页。每批共 14 组组合，抽取第 0、19、60、149、150、190、259、260、359 帧，三个独立 Chrome 进程逐帧比对。报告包含输入、源文件与测试脚本摘要、环境版本、抽帧摘要及通过轮数。每个组合仅落盘末帧 PNG。
+
+同机 Chrome 159.0.8154.113 的 00-36-32.066Z 和 00-37-14.398Z 两批各 126 个抽帧摘要相同。缺来源、超额付款、超长标签均被拒绝。00-37-42.105Z 批次故意传入 failed 状态的对照报告，按预期失败，上一版入口 SHA-256 不变。该检查覆盖错误输入拒绝，不证明可从断电或文件写入中断恢复。
+
+以下命令使用新隔离目录，首批成功后才运行跨批比较。旧 54 帧报告与本轮采样矩阵不同，不可直接比较。保留旧报告，不更新审批基线。
+
+```powershell
+$env:TRIAL_ROOT = Join-Path $PWD ("runtime/integration-checks/trial-" + [guid]::NewGuid())
+try {
+  node RemotionStudio/tests/style-trial.cjs
+  if ($LASTEXITCODE) { throw 'First trial failed' }
+  $first = Get-ChildItem "$env:TRIAL_ROOT/*/report.json" | Select-Object -First 1
+  node RemotionStudio/tests/style-trial.cjs $first.FullName
+  if ($LASTEXITCODE) { throw 'Comparison failed' }
+} finally { Remove-Item Env:TRIAL_ROOT }
+```
+
 ## 2026-12-27 隔离试验记录
 
 P3 输入为三组虚构交易，产物在内容根 build/_experiments/style-trial/index.html。A 直线示意，B 虚构海岸与弧线。均为本地 SVG 原型，未接外部仓库或真实地理数据。静态查看可拖到第 60、190、260 帧。播放仅供试验，意见用“记录当前帧”并导出，按下方表格跟踪。未有人审结论。

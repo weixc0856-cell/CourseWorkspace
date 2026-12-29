@@ -15,6 +15,7 @@ import typer
 from . import app
 from .external import EXTERNAL_ACTIONS, vendor_command
 from ._maintenance import doctor, overlap, track, usage
+from ..platform.atomic import write_json_atomic
 from ..rendering.engine_router import VisualRequirement, route_engine
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -28,7 +29,7 @@ ACTIONS = {
     "media": "Read a lesson's media inventory by slug",
     "components": "List standalone Remotion previews",
     "templates": "List candidate Explainer templates",
-    "check": "Check asset index, component bundles and vendor pins",
+    "check": "Check assets, bundles and vendor pins. Use --core for environment and bundles only",
     "compare": "Compare three isolated animation paths over two runs",
     "smoke": "Run checks then isolated synthetic render and look QA",
 }
@@ -65,10 +66,26 @@ def tasks(action: str, value: str = "") -> dict[str, list[str]]:
     return checks
 
 
-def report_for(action: str) -> dict:
-    report = {"action": action, "release": False, "started": datetime.now(timezone.utc).isoformat(),
+def report_for(action: str, *, core: bool = False) -> dict:
+    if core and action != "check":
+        raise ValueError("--core requires check")
+    report = {"action": action, "scope": "core" if core else "full",
+              "release": False, "started": datetime.now(timezone.utc).isoformat(),
               "checks": {}, "ok": True}
-    for name, command in tasks(action).items():
+    if core:
+        start = monotonic()
+        try:
+            env = doctor(ROOT, core=True)
+            report["ok"] = env["ok"]
+            report["checks"]["environment"] = dict(env, status="passed" if env["ok"] else "failed")
+        except Exception as exc:
+            report["ok"] = False
+            report["checks"]["environment"] = {"status": "failed", "error": str(exc)}
+        report["checks"]["environment"]["seconds"] = round(monotonic() - start, 3)
+        commands = {"component_bundles": [*tasks("components")["components"], "--check"]}
+    else:
+        commands = tasks(action)
+    for name, command in commands.items():
         if name == "synthetic_render" and not report["ok"]:
             report["checks"][name] = {"status": "skipped", "reason": "preflight failed"}
             continue
@@ -88,9 +105,12 @@ def report_for(action: str) -> dict:
 
 @app.command("pipeline")
 def pipeline(action: str = typer.Argument("list"), value: str = typer.Argument(""),
+             core: bool = typer.Option(False, "--core", help="Only check the core environment and Remotion bundles"),
              needs_3d: bool = typer.Option(False, "--3d"),
              existing_motion: bool = typer.Option(False, "--existing-motion")) -> None:
     """Inspect routing, assets and previews or run isolated checks. Never publishes."""
+    if core and (action != "check" or value):
+        raise typer.BadParameter("--core requires check without extra arguments")
     if action != "route" and (needs_3d or existing_motion):
         raise typer.BadParameter("Routing flags require route")
     if action == "list" and not value:
@@ -98,6 +118,7 @@ def pipeline(action: str = typer.Argument("list"), value: str = typer.Argument("
         return
     if action in MAINTENANCE and not value:
         keys = ["pipeline."+key for key in ACTIONS if key not in MAINTENANCE]
+        keys.append("pipeline.check.core")
         keys.extend("external."+key for key in EXTERNAL_ACTIONS)
         data = {"doctor": lambda: doctor(ROOT), "usage": lambda: usage(ROOT, keys),
                 "overlap": overlap}[action]()
@@ -107,11 +128,11 @@ def pipeline(action: str = typer.Argument("list"), value: str = typer.Argument("
         return
     if action not in ACTIONS or action in MAINTENANCE:
         raise typer.BadParameter("Invalid action or extra argument")
-    with track(ROOT, "pipeline."+action):
-        dispatch(action, value, needs_3d, existing_motion)
+    with track(ROOT, "pipeline.check.core" if core else "pipeline."+action):
+        dispatch(action, value, needs_3d, existing_motion, core=core)
 
 
-def dispatch(action, value, needs_3d, existing_motion):
+def dispatch(action, value, needs_3d, existing_motion, *, core=False):
     if action == "route":
         if not value.strip():
             raise typer.BadParameter("Expected a shot kind")
@@ -119,19 +140,23 @@ def dispatch(action, value, needs_3d, existing_motion):
                                         has_existing_motion_asset=existing_motion)
         typer.echo(json.dumps(asdict(route_engine(requirement)), indent=2))
         return
-    try:
-        commands = tasks(action, value)
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from exc
     if action not in {"check", "smoke"}:
+        try:
+            commands = tasks(action, value)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
         raise typer.Exit(subprocess.call(next(iter(commands.values())), cwd=ROOT))
-    report = report_for(action)
+    if value:
+        raise typer.BadParameter("Unexpected extra argument")
+    report = report_for(action, core=core)
     folder = ROOT / "runtime/pipeline-reports"
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{action}-{uuid4().hex}.json"
-    with path.open("x", encoding="utf8") as stream:
-        json.dump(report, stream, indent=2, ensure_ascii=False)
+    prefix = "core" if core else action
+    path = folder / f"{prefix}-{uuid4().hex}.json"
+    write_json_atomic(path, report)
     for key, row in report["checks"].items():
         typer.echo(f"{key}  {row['status']}")
+        if row.get("missing_config_paths"):
+            typer.echo("Missing configured paths: " + ", ".join(row["missing_config_paths"]))
     typer.echo(str(path))
     raise typer.Exit(0 if report["ok"] else 1)

@@ -1,4 +1,5 @@
 import argparse
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -10,6 +11,35 @@ from scripts import course_pipeline as pipeline
 
 
 class CleanupTest(unittest.TestCase):
+    def test_inventory_includes_clean_tracked_and_untracked_paths(self):
+        root = self.build.parent
+        def git(*args):
+            subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+        git("init")
+        (root / ".gitignore").write_text("*.tmp\n")
+        (root / "old clip.MP4").touch()
+        git("add", "-f", "old clip.MP4")
+        git("-c", "user.name=test", "-c", "user.email=test@example.org",
+            "-c", "commit.gpgSign=false", "commit", "-m", "fixture")
+        (root / "new.wav").touch()
+        (root / "ignored.tmp").touch()
+        paths = pipeline.git_inventory(root)
+        self.assertIn("old clip.MP4", paths)
+        self.assertIn("new.wav", paths)
+        self.assertNotIn("ignored.tmp", paths)
+
+    def test_status_does_not_create_junction_or_scan_storage(self):
+        root = self.build.parent
+        self.seed("protected")
+        with patch("builtins.print"), \
+             patch.object(pipeline, "get_workspace_root", return_value=root), \
+             patch.object(pipeline, "get_content_root", return_value=root), \
+             patch.object(pipeline, "repo_root_audit", return_value=[]), \
+             patch.object(pipeline, "git_inventory", return_value=[]), \
+             patch.object(Path, "rglob", side_effect=AssertionError("unexpected scan")):
+            pipeline.cmd_status(argparse.Namespace(course="fixture"))
+        self.assertFalse((root / "content_data").exists())
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

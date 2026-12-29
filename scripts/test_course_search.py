@@ -6,6 +6,30 @@ from course_search import SCHEMA, refresh, find, revision
 
 
 class SearchTest(unittest.TestCase):
+    def test_lookup_uses_snapshot(self):
+        import course_search
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'lessons').mkdir()
+            file = root/'lessons/example.md'
+            file.write_text("fixture one")
+            path = root/'runtime/course-search/catalog.sqlite3'
+            path.parent.mkdir(parents=True)
+            with sqlite3.connect(path) as db:
+                db.executescript(SCHEMA)
+                refresh(db, root)
+            db.close()
+            file.write_text("new content")
+            out = StringIO()
+            with patch.object(course_search, "content_root", return_value=root), patch.object(
+                    course_search, "refresh", side_effect=AssertionError("rescan")), patch(
+                    "sys.argv", ["course_search.py", "find", "fixture"]), redirect_stdout(out):
+                course_search.main()
+            self.assertIn("fixture one", out.getvalue())
+
     def test_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

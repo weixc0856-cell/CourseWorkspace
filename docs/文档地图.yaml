@@ -1,5 +1,5 @@
 version: 1
-updated: '2026-12-27'
+updated: '2026-12-29'
 layers:
   entry: 入口：第一次进入仓库先读这两份
   contract: 现行契约：机器可校验或必须遵守，变更需决策
@@ -312,6 +312,16 @@ documents:
   layer: guide
   status: current
   answers: 课程与修订检索、只读来源追溯
+
+- path: local-ai-architecture-handoff.md
+  layer: record
+  status: current
+  answers: 本地模型、共享资源与跨项目开发交接
+
+- path: scene-production-guards.md
+  layer: guide
+  status: current
+  answers: 场景与混音检查、增量构建和工程回归计划
 
 - path: pipeline-entry.md
   layer: guide

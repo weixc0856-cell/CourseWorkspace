@@ -7,6 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from course_control.voice.alignment import Word, _load_cues, align_cues
+from course_control.voice.engineering_text import (
+    format_engineering_subtitle,
+    format_engineering_zh_subtitle,
+)
 
 
 def word(start: int, end: int, text: str) -> Word:
@@ -14,6 +18,100 @@ def word(start: int, end: int, text: str) -> Word:
 
 
 class AlignmentTests(unittest.TestCase):
+    def test_spoken_numbers_decimals_units_and_terms_align_with_audit(self) -> None:
+        cases = [
+            (
+                "what happens at a hundred and twenty",
+                "what happens at 120",
+                "spoken_number",
+            ),
+            (
+                "raising pressure from nine hundred and ninety to one thousand and thirty",
+                "raising pressure from 990 to 1030",
+                "spoken_number",
+            ),
+            (
+                "a headwind of twenty brings the relative airspeed up to a hundred and twenty",
+                "a headwind of 20 brings the relative air speed up to 120",
+                "term_variant",
+            ),
+            (
+                "the points two and a half degrees either",
+                "the points 2.5 degrees either",
+                "decimal_phrase",
+            ),
+            (
+                "same drag coefficient zero point four one",
+                "same drag coefficient 0.41",
+                "decimal_phrase",
+            ),
+            (
+                "moving to a hundred and ten adds about two point seven kilowatts",
+                "moving to 110 adds about 2.7 kw",
+                "unit_variant",
+            ),
+            (
+                "nearly nine point four kilowatts sixteen point six percent",
+                "nearly 9.4 kw 16.6 percent",
+                "unit_variant",
+            ),
+            (
+                "at a hundred ninety it is close to eleven hundred",
+                "at 190 it is close to 1100",
+                "spoken_number",
+            ),
+        ]
+        for idx, (cue_text, asr_text, expected_rule) in enumerate(cases, start=1):
+            cue = {"index": idx, "start_ms": 0, "end_ms": 2000, "en": cue_text}
+            result = align_cues([cue], [word(0, 1500, asr_text)])
+            self.assertEqual(result["mismatches"], [], f"unexpected mismatch for {cue_text!r}")
+            self.assertEqual(result["mean_coverage"], 1.0, f"expected 1.0 for {cue_text!r}")
+            audit = result["normalization_audit"]
+            self.assertEqual(audit["normalized_cues"], 1)
+            self.assertIn(expected_rule, audit["rule_counts"])
+            self.assertEqual(audit["samples"][0]["raw_cue"], cue_text)
+            self.assertEqual(audit["samples"][0]["raw_asr"], asr_text)
+
+    def test_normalization_never_hides_wrong_numbers_or_wrong_units(self) -> None:
+        cue = {"index": 1, "start_ms": 0, "end_ms": 2000, "en": "about two point seven kilowatts"}
+        for wrong in ("about 2.8 kw", "about 2.7 kg", "about 2.7 mbar"):
+            result = align_cues([cue], [word(0, 1500, wrong)])
+            self.assertLess(result["mean_coverage"], 1.0, f"should not match {wrong!r}")
+
+        bad = align_cues(
+            [{"index": 2, "start_ms": 0, "end_ms": 2000, "en": "from nine hundred and ninety to one thousand"}],
+            [word(0, 1500, "completely unrelated words here")],
+        )
+        self.assertEqual(len(bad["mismatches"]), 1)
+        self.assertEqual(bad["mismatches"][0]["raw_cue"], "from nine hundred and ninety to one thousand")
+        self.assertEqual(bad["mismatches"][0]["raw_asr"], "completely unrelated words here")
+        self.assertIn("spoken_number", bad["mismatches"][0]["applied_rules"])
+
+    def test_engineering_subtitle_formatter_preserves_natural_prose(self) -> None:
+        self.assertEqual(
+            format_engineering_subtitle("At a hundred kilometers an hour, the wheels supply about eight kilowatts."),
+            "At 100 km/h, the wheels supply about 8 kW.",
+        )
+        self.assertEqual(
+            format_engineering_subtitle("Raising pressure from nine hundred and ninety to one thousand and thirty millibars."),
+            "Raising pressure from 990 to 1030 mbar.",
+        )
+        self.assertEqual(
+            format_engineering_subtitle("Same drag coefficient zero point four one and two and a half degrees."),
+            "Same drag coefficient 0.41 and 2.5 degrees.",
+        )
+        # Natural prose must not be altered
+        prose = "Two things happen in that same one second."
+        self.assertEqual(format_engineering_subtitle(prose), prose)
+        self.assertEqual(
+            format_engineering_zh_subtitle("无风巡航时，这辆车以每小时一百公里行驶，", "At 100 km/h,"),
+            "无风巡航时，这辆车以每小时100公里行驶，",
+        )
+        self.assertEqual(
+            format_engineering_zh_subtitle("同一秒里其实发生了两件事：", "Two things happen in that same second:"),
+            "同一秒里其实发生了两件事：",
+        )
+
     def test_numeric_unit_variants_preserve_values(self) -> None:
         cue = {"index": 1, "start_ms": 0, "end_ms": 1500,
                "en": "76.3 kilometers per hour"}

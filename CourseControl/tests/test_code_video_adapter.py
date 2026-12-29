@@ -77,6 +77,15 @@ class CodeVideoAdapterTest(unittest.TestCase):
         self.command = output_box.get("command", [])
         return outcome
 
+    def test_explicit_shot_bypasses_timestamp_cache(self):
+        self._run()
+        self._run()
+        self.assertFalse(self.command)
+        self.paths.selected_shot_ids = {self.shot.id}
+        outcome = self._run()
+        self.assertEqual(outcome.status.value, "pass")
+        self.assertTrue(self.command)
+
     def test_render_pass_copies_to_animation(self):
         outcome = self._run()
         self.assertEqual(outcome.status.value, "pass")

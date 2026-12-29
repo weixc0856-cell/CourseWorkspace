@@ -20,6 +20,7 @@ from course_control.platform.checkpoint import (
     STAGE_ORDER,
     CheckpointStore,
     is_affected,
+    resumed_outcome,
     run_stage,
     stage_inputs,
 )
@@ -452,20 +453,9 @@ def _run_build_locked(workspace: Path, lesson_dir: Path, options: BuildOptions) 
     collect_inputs = stage_inputs(paths, "collect")
     reused_collect = False
     if options.resume and not run.force("collect") and run.store is not None:
-        valid, reasons = run.store.check("collect", collect_inputs)
-        if valid:
-            checkpoint = run.store.load("collect")
-            assert checkpoint is not None
-            collect_outcome = StageOutcome(
-                "collect",
-                Status.PASS,
-                outputs=[
-                    Path(item) if Path(item).is_absolute() else paths.build_root / item
-                    for item in checkpoint.outputs
-                ],
-                warnings=[f"resumed from checkpoint {checkpoint.run_id}: collect"],
-                reason="resumed_from_checkpoint",
-            )
+        checkpoint, reasons = run.store.validated("collect", collect_inputs)
+        if checkpoint is not None:
+            collect_outcome = resumed_outcome(checkpoint, run.store.build_root)
             run.record["resume"]["reused"].append("collect")
             builder.reused_stages.append("collect")
             reused_collect = True
@@ -477,9 +467,11 @@ def _run_build_locked(workspace: Path, lesson_dir: Path, options: BuildOptions) 
                 )
             )
         else:
-            run.record["resume"]["replayed"].append("collect")
             run.record["resume"]["invalid"]["collect"] = reasons
     if not reused_collect:
+        run.record["resume"]["replayed"].append("collect")
+        if run.store is not None:
+            run.store.invalidate("collect")
         started = time.monotonic()
         try:
             shots_file, warnings, outputs = collect(paths)
@@ -501,7 +493,6 @@ def _run_build_locked(workspace: Path, lesson_dir: Path, options: BuildOptions) 
             warnings=warnings,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
-        run.record["resume"]["replayed"].append("collect")
         if run.store is not None:
             run.store.save(collect_outcome, collect_inputs, builder.run_id)
     builder.add_stage(collect_outcome)

@@ -5,10 +5,20 @@ from pathlib import Path
 
 import typer
 
-from course_control.cli._maintenance import overlap, track, usage
+from course_control.cli._maintenance import doctor, overlap, track, usage
 
 
 class MaintenanceTests(unittest.TestCase):
+    def test_optional_dependencies_only_in_full_doctor(self):
+        root = Path(__file__).resolve().parents[2]
+        full = doctor(root)["required"]
+        core = doctor(root, core=True)["required"]
+        self.assertEqual(set(full) - set(core), {
+            "uv", "MotionStudio/node_modules/@motion-canvas/core/package.json",
+            "integrations/registry.json", "ManimSandbox/uv.lock",
+        })
+        self.assertIn("RemotionStudio/node_modules/remotion/package.json", core)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -8,7 +8,7 @@ from course_control.content.contracts import Status
 from course_control.content.paths import LessonPaths
 from course_control.platform.timeouts import resolve_timeout
 from course_control.platform.utils import run_command, which_command
-from course_control.rendering.adapters.base import StageOutcome, selected, verify_media
+from course_control.rendering.adapters.base import StageOutcome, reusable_by_time, selected, verify_media
 
 
 def run(paths: LessonPaths) -> StageOutcome:
@@ -56,7 +56,7 @@ def run(paths: LessonPaths) -> StageOutcome:
             continue
         # Reuse a valid output that is newer than the task file.  Rendering is
         # expensive and the output is already covered by the same media check.
-        if output.is_file() and output.stat().st_mtime >= task_path.stat().st_mtime:
+        if reusable_by_time(paths, output, task_path.stat().st_mtime):
             if check_output(shot, output, record_errors=False):
                 outputs.append(output)
                 continue

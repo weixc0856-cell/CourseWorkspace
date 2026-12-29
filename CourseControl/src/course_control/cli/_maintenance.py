@@ -65,19 +65,24 @@ def usage(root, actions):
     return {"scope":"pipeline and external CLI only", "auto_retire":False, "actions":records}
 
 
-def doctor(root):
+def doctor(root, *, core=False):
     config = root / "config/local-paths.yaml"
     cfg = (yaml.safe_load(config.read_text("utf-8-sig")) or {}) if config.exists() else {}
-    checks = {tool:bool(shutil.which(tool)) for tool in ("node","git","uv","ffmpeg","ffprobe")}
+    tools = ["node", "git", "ffmpeg", "ffprobe"]
+    if not core:
+        tools.append("uv")
+    checks = {tool:bool(shutil.which(tool)) for tool in tools}
     checks["workspace"] = (root / cfg.get("workspace", ".")).resolve() == root
     checks["content_root"] = content_root(root).is_dir()
     for name, rel in [("course_control","CourseControl/src"),("ai_runtime","shared/ai_runtime/src"),
                       ("scene_expr","shared/scene_expr/src")]:
         spec = importlib.util.find_spec(name)
         checks[name] = bool(spec and spec.origin and Path(spec.origin).resolve().is_relative_to(root/rel))
-    for rel in ("RemotionStudio/node_modules/remotion/package.json",
-                "MotionStudio/node_modules/@motion-canvas/core/package.json",
-                "integrations/registry.json","ManimSandbox/uv.lock"):
+    paths = ["RemotionStudio/node_modules/remotion/package.json"]
+    if not core:
+        paths.extend(["MotionStudio/node_modules/@motion-canvas/core/package.json",
+                      "integrations/registry.json", "ManimSandbox/uv.lock"])
+    for rel in paths:
         checks[rel] = (root/rel).is_file()
     missing = []
     def visit(data, prefix=""):

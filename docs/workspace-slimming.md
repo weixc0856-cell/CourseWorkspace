@@ -10,6 +10,21 @@
 |P1 预览|统一检索 10 个独立预览入口与 11 个合成，保留旧调用。esbuild 内存打包通过|未验证所有画面或外部媒体，两个车流合成共用同一 Studio 入口|
 |P2 Manim|保留源码和 uv.lock，移除本机 .venv 约 311 MiB。build_light_3b1b_short 改用 uv run --locked 按需启动|临时环境离线重建 42 个包，Manim 0.22.0 可启动。新机器缺缓存时需要网络。未完整渲染课程|
 
+## 2026-12-28 目录归属与恢复
+
+在临时目录解压 025bed4 的 Git 快照，repo_root_audit 返回零项。本机同一检查仍报四项，Git 索引中 build、runtime 和 .cache 路径合计零项。快照只验证目录布局，未验证新机依赖安装。下表保留本机差异，不更改检查白名单。
+
+|位置|使用者和内容|处置与恢复|
+|---|---|---|
+|build/_shared、_experiments、_logs 和根日志|yt-venv、试验、排查脚本、截图及历史运行记录。部分写入者未确认|保留原件。禁止按日志后缀批删。新课程产物按内容根分集写入，旧脚本须逐项核对引用后再迁|
+|runtime/vendor|integrations/vendor.py 读取的四个固定快照和独立环境|按[接入说明](../integrations/README.md)核对提交，在空环境准备后运行 verify，不覆盖异常目录|
+|runtime/maintenance|remotion_archive.py 使用归档与清单，CourseControl 维护 usage.sqlite3|迁移时一起备份。归档本次 verify 核对 2558 项通过。调用统计不能由 Git 重建|
+|runtime/integration-checks、pipeline-reports、preview-*|隔离试验、命令报告和本地样片|目录可由 style_center.py 重建，试验报告和预览原件分别保留。清理前查引用与摘要，避免破坏证据|
+|runtime/course-asr、ep02-tools、casting 及散文件|语音与历史制作工具、媒体、脚本，部分来源待核实|不自动迁移或删减。优先核对依赖清单、授权和历史路径|
+|.cache/t212-publish、.cache/t213|汽车课历史保护区|只读登记，不迁移、不重跑、不清理|
+
+本机 pipeline doctor 基础检查通过，reference_project 和 tts.voice_ref 仍缺失。依赖这两项的任务须先恢复配置指向的原件。旧记录的 Manim 环境已再次存在，不能把上次释放量累计为当前收益。本轮仅移除了 scripts、CourseControl 源码和测试中的 473 个 Python 字节码文件，共 5,660,783 字节。
+
 ## 操作入口
 
 在工程根运行。归档位于 runtime/maintenance/legacy-remotion.zip 和 legacy-remotion.json。verify 只读，restore 要求六个目标目录均不存在。restore 后可用 compare 对比本地与归档。

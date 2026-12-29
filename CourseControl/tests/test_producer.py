@@ -124,7 +124,6 @@ class DeliveryPolicyTest(unittest.TestCase):
             )
 
 
-@unittest.skipUnless(LOCAL is not None, REASON)
 class IncrementalDiffTest(unittest.TestCase):
     def base(self, **updates) -> ShotFingerprint:
         payload = dict(
@@ -162,6 +161,80 @@ class IncrementalDiffTest(unittest.TestCase):
     def test_new_shot_is_redesign(self):
         delta = diff_fingerprints([], [self.base()])[0]
         self.assertEqual(delta.change, "redesign")
+        self.assertTrue(delta.needs_render)
+
+    def test_only_scene_edits_enter_render_queue(self):
+        old = [self.base(shot_id=str(i)) for i in range(5)]
+        new = [self.base(shot_id="0", narration_sha256="d" * 64),
+               self.base(shot_id="1", direction_sha256="e" * 64),
+               self.base(shot_id="2", scene_sha256="f" * 64), old[3]]
+        changes = diff_fingerprints(old, new)
+        self.assertEqual([d.shot_id for d in changes], ["0", "1", "2", "4"])
+        self.assertEqual([d.shot_id for d in changes if d.needs_render], ["2"])
+        from course_control.delivery import orchestrator
+        with tempfile.TemporaryDirectory() as tmp, patch.object(orchestrator, "load_inputs") as inputs, \
+                patch.object(orchestrator, "load_order"), patch.object(orchestrator, "affected") as affected:
+            root = Path(tmp)
+            inputs.return_value.paths.slug = "fixture"
+            for path in (orchestrator.order_path(root), root / "director/storyboard.director.yaml"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            affected.return_value = changes
+            plan = plan_rebuild(root, root, root)
+            self.assertEqual(plan.shot_ids, ["2"])
+            self.assertEqual(plan.command.count("--shots"), 1)
+            affected.return_value = [d for d in changes if not d.needs_render]
+            self.assertEqual(plan_rebuild(root, root, root).command, [])
+
+    def test_mixed_edit_retains_all_reasons(self):
+        edited = self.base(scene_sha256="f" * 64, narration_sha256="e" * 64,
+                           direction_sha256="d" * 64)
+        delta, = diff_fingerprints([self.base()], [edited])
+        self.assertEqual(len(delta.reasons), 3)
+        self.assertTrue(delta.needs_render)
+        self.assertIn("regenerate narration", delta.actions)
+
+    def test_render_only_does_not_acknowledge_voice_or_direction(self):
+        from course_control.delivery import orchestrator
+        edited = self.base(scene_sha256="f" * 64, narration_sha256="e" * 64,
+                           direction_sha256="d" * 64)
+        state = SimpleNamespace(shots=[self.base()])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(orchestrator, "DirectorPlan"), \
+                patch.object(orchestrator, "load_state", return_value=state), \
+                patch.object(orchestrator, "save_state"), \
+                patch.object(orchestrator, "build_fingerprints", return_value=[edited.model_copy()]):
+            root = Path(tmp)
+            for file in (root / "director/director_plan.json", state_path(root)):
+                file.parent.mkdir(parents=True)
+                file.write_text("{}")
+            orchestrator._refresh_fingerprints(root, None, {edited.shot_id})
+        pending, = diff_fingerprints(state.shots, [edited])
+        self.assertFalse(pending.needs_render)
+        self.assertEqual(set(pending.reasons), {"direction file changed", "narration text changed"})
+
+    def test_interrupted_save_keeps_previous_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = state_path(Path(tmp))
+            path.parent.mkdir(parents=True)
+            path.write_text("previous")
+            state = SimpleNamespace(model_dump=lambda **kwargs: {"new": True})
+            with patch("course_control.platform.atomic.os.replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    save_state(state, path)
+            self.assertEqual(path.read_text(), "previous")
+
+    def test_incomplete_render_keeps_state(self):
+        plan = SimpleNamespace(authorized=True, shot_ids=["shot_001"], storyboard=Path("demo.yaml"))
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "course_control.delivery.orchestrator.run_build"
+        ) as build, patch("course_control.delivery.orchestrator._refresh_fingerprints") as refresh:
+            root = Path(tmp)
+            for status in [Status.SKIPPED, Status.NOT_RUN, Status.NOT_APPLICABLE, Status.FAIL, Status.PASS]:
+                report = SimpleNamespace(stages=[SimpleNamespace(name="render:manim", status=status)])
+                build.return_value = report, root / "report.json"
+                result = execute_rebuild(plan, root, root, build_root=root, compose=status == Status.PASS)
+                self.assertTrue(result["failed"])
+            refresh.assert_not_called()
 
 
 if __name__ == "__main__":

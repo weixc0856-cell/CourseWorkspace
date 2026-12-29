@@ -1,4 +1,4 @@
-"""Local course search and revision archive. Run with CourseControl Python."""
+"""Local course search. Run sync explicitly after edits. All other commands read the last index."""
 import argparse
 import course_links
 import course_deliveries
@@ -40,6 +40,8 @@ def sources(root):
         excluded = {'node_modules','raw','pristine','build','cache','original','.git'}
         for directory, dirs, names in os.walk(base):
             here = Path(directory)
+            dirs.sort()
+            names.sort()
             dirs[:] = [d for d in dirs if d not in excluded and not d.startswith('.')
                        and not (here/d).is_symlink()
                        and not (folder == 'lessons' and (d.startswith('distribution-v')
@@ -126,25 +128,28 @@ def main():
     parser.add_argument('other',nargs='?',type=int)
     parser.add_argument('--scope',default='',help='relative path substring')
     parser.add_argument('--limit',type=int,default=10)
-    parser.add_argument('--verify',action='store_true',help='rehash every source')
+    parser.add_argument('--verify',action='store_true',help='sync: rehash all sources; assets: verify matched files')
     parser.add_argument('--past',action='store_true',help='include archived records')
     a = parser.parse_args()
     if a.limit<1 or (a.action=='find' and not a.value.strip()):
         parser.error('provide a search term and positive limit')
     root = content_root(WORK)
-    if not (root/'lessons').is_dir():
-        parser.error('content root unavailable')
     path = root/'runtime/course-search/catalog.sqlite3'
-    path.parent.mkdir(parents=True,exist_ok=True)
-    db = sqlite3.connect(path,timeout=60)
-    db.execute('PRAGMA journal_mode=WAL')
-    db.executescript(SCHEMA)
-    if a.action != 'outputs':
+    if a.action == 'sync':
+        if not (root/'lessons').is_dir():
+            parser.error('content root unavailable')
+        path.parent.mkdir(parents=True,exist_ok=True)
+        db = sqlite3.connect(path,timeout=60)
+        db.execute('PRAGMA journal_mode=WAL')
+        db.executescript(SCHEMA)
         changed,removed = refresh(db,root,a.verify)
-    if a.action in ('sync','outputs'):
         course_deliveries.sync(db,root,a.verify)
-    if a.action in ('sync','assets','trace','vault'):
         course_links.update(db)
+    else:
+        if not path.is_file():
+            parser.error('No course index. Run course_search.py sync first')
+        db = sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=60)
+        db.execute('BEGIN')
     if a.action=='outputs':
         course_deliveries.report(db,root,a)
     elif a.action in ('assets','trace','vault'):

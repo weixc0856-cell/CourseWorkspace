@@ -23,6 +23,7 @@ from course_control.delivery.schema import DeliveryManifest, ProductionOrder, Pr
 from course_control.delivery.state import (
     add_usage,
     build_fingerprints,
+    combined_fingerprint,
     disk_usage_gb,
     limit_problems,
     load_state,
@@ -295,7 +296,7 @@ def plan_rebuild(
     if not storyboard.is_file():
         raise ContractError("director handoff missing; run producer-run first")
     deltas = affected(workspace, lesson_dir, root)
-    shot_ids = [delta.shot_id for delta in deltas]
+    shot_ids = [delta.shot_id for delta in deltas if delta.needs_render]
     try:
         relative = storyboard.resolve().relative_to(workspace)
     except ValueError:
@@ -329,7 +330,7 @@ def plan_rebuild(
 
 
 def _refresh_fingerprints(
-    root: Path, paths: LessonPaths, shot_ids: set[str]
+    root: Path, paths: LessonPaths, shot_ids: set[str], *, composed: bool = False
 ) -> ProductionState | None:
     plan_file = root / "director" / "director_plan.json"
     state_file = state_path(root)
@@ -344,7 +345,16 @@ def _refresh_fingerprints(
     refreshed = []
     for item in state.shots:
         if item.shot_id in shot_ids and item.shot_id in current:
-            refreshed.append(current[item.shot_id])
+            updated = current[item.shot_id]
+            # Rendering does not regenerate narration. Keep outstanding work visible.
+            updated.narration_sha256 = item.narration_sha256
+            updated.narration_ids = item.narration_ids
+            updated.fingerprint = combined_fingerprint(
+                updated.content_sha256, updated.narration_sha256, updated.scene_sha256
+            )
+            if not composed:
+                updated.direction_sha256 = item.direction_sha256
+            refreshed.append(updated)
             seen.add(item.shot_id)
         else:
             refreshed.append(item)
@@ -379,10 +389,15 @@ def execute_rebuild(
             build_root=root,
         ),
     )
-    failed = any(
-        stage.name.startswith("render:") and stage.status == Status.FAIL for stage in report.stages
+    renders = [stage.status for stage in report.stages if stage.name.startswith("render:")]
+    failed = (
+        Status.PASS not in renders
+        or any(status not in (Status.PASS, Status.NOT_APPLICABLE) for status in renders)
+        or any(stage.status == Status.FAIL for stage in report.stages)
+        or (compose and not any(s.name == "compose" and s.status == Status.PASS for s in report.stages))
     )
     state = None
     if not failed:
-        state = _refresh_fingerprints(root, LessonPaths.load(workspace, lesson_dir), set(rebuild.shot_ids))
+        state = _refresh_fingerprints(root, LessonPaths.load(workspace, lesson_dir),
+                                      set(rebuild.shot_ids), composed=compose)
     return {"report": report, "report_path": report_path, "failed": failed, "state": state}

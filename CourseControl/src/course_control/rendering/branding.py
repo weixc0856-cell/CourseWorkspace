@@ -22,8 +22,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from course_control.content.contracts import Branding, LessonConfig
-from course_control.content.paths import ContractError, LessonPaths
+from course_control.content.paths import ContractError, LessonPaths, mix_source
 from course_control.content.timecode import ms_to_frame
+from course_control.voice.audio_mix import bgm_source
+from course_control.voice.audio_plan import build_audio_plan
 from course_control.platform.utils import probe_media, run_command, which_command
 
 BRAND_SPEC_REL = Path("shared/design-tokens/brand.json")
@@ -177,11 +179,44 @@ class BrandPlan:
         return payload
 
 
-def choose_master(build_root: Path) -> str | None:
-    for name in MASTER_CANDIDATES:
+def choose_master(build_root: Path, *, source: Path | None = None) -> str | None:
+    candidates = MASTER_CANDIDATES if source is None else (MASTER_CANDIDATES[0], source.name)
+    for name in candidates:
         if (build_root / "final" / name).is_file():
             return name
     return None
+
+
+def check_mix(paths: LessonPaths) -> list[str]:
+    """Reject stale or unverifiable masters before stitching."""
+    root = paths.build_root
+    mixed = root / "final/course-video-mixed.mp4"
+    plan = build_audio_plan(paths.lesson)
+    if not mixed.is_file():
+        if plan.cues:
+            raise BrandError("BGM configured but mixed master missing; run audio-mix")
+        return []
+    report = root / "audio/mix.json"
+    if not report.is_file():
+        raise BrandError("Missing mix report; refresh the mix before branding")
+    try:
+        data = json.loads(report.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("status") != "pass":
+            raise BrandError("Last mix did not pass; refusing to stitch the previous mixed master")
+        if plan.status != "ready" or data.get("plan") != plan.model_dump(mode="json"):
+            raise BrandError("Audio plan changed or blocked; refresh the mix before branding")
+        if plan.cues:
+            track = bgm_source(paths.workspace, plan.cues[0].track_id)
+            asset = data.get("source_asset")
+            if not track or not isinstance(asset, dict) or asset.get("sha256") != sha256_file(track):
+                raise BrandError("BGM changed or unavailable; review and refresh the mix")
+        if data.get("source_sha256") != sha256_file(mix_source(paths)):
+            raise BrandError("Mix source changed; refresh the mix before branding")
+        if data.get("output_sha256") != sha256_file(mixed):
+            raise BrandError("Mixed master differs from the mix report")
+    except (OSError, ValueError) as exc:
+        raise BrandError(f"Cannot verify mixed master: {exc}") from exc
+    return []
 
 
 def build_plan(paths: LessonPaths) -> BrandPlan:
@@ -229,7 +264,7 @@ def build_plan(paths: LessonPaths) -> BrandPlan:
         width=width,
         height=height,
         content_kind=lesson.audio.content_kind,
-        master=choose_master(paths.build_root),
+        master=choose_master(paths.build_root, source=mix_source(paths)),
         segments=tuple(segments),
     )
 
@@ -891,9 +926,11 @@ def run_branding(paths: LessonPaths, *, force: bool = False) -> tuple[BrandPlan,
     plan = build_plan(paths)
     if plan.master is None:
         raise BrandError("no viewing master: run compose before branding")
+    warnings = check_mix(paths)
     write_plan(paths, plan)
     render_segments(paths, plan, force=force)
     record = stitch(paths, plan)
+    record["mix_warnings"] = warnings
     return plan, record
 
 

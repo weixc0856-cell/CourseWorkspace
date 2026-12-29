@@ -4,6 +4,7 @@ import re
 import wave
 
 from course_control.production.master import read, sha, verify_baseline
+from course_control.voice.engineering_text import normalize_for_alignment
 
 
 def expect(ok, message):
@@ -118,7 +119,9 @@ def run(paths, target_frames=None):
             audio = cache / "audio" / voice["voice"] / clip["file"]
             expect(sid == clip["id"] and sha(audio) == clip["sha256"] == record["sha256"], sid+" stale audio")
             expected = digits(shot["en"])
-            heard_digits = digits(record["transcript"])
+            norm_transcript, _ = normalize_for_alignment(record["transcript"])
+            norm_transcript = re.sub(r"(\d+\.\d+)\s*,\s*(\d+)", r"\1\2", norm_transcript)
+            heard_digits = sorted(set(digits(record["transcript"]) + digits(norm_transcript)))
             mismatch = any(x not in heard_digits for x in expected) if expected else False
             if expected and mismatch:
                 numeric_errors.append(sid)

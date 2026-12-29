@@ -144,6 +144,7 @@ def main():
         if not (style / 'demo/index.html').is_file() or json.loads((style/'style.json').read_text('utf8'))['id'] != args.template:
             parser.error('unknown demo')
         folder = Path(tempfile.mkdtemp(dir=ROOT.parent, prefix='preview-'+args.template+'-'))
+        (folder / 'PREVIEW_ONLY').write_text(args.template, encoding='utf8')
         print(folder, flush=True)
         subprocess.run(['node', HERE/'render-check.mjs', folder, args.template], cwd=folder, timeout=90, check=True)
         frames = run(folder, 'ffprobe','-v','error','-select_streams','v:0','-count_frames','-show_entries','stream=nb_read_frames','-of','csv=p=0','check.mp4')

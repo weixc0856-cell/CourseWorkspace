@@ -2,7 +2,7 @@
 
 The lock is a file created with O_CREAT | O_EXCL. It records the owner PID,
 task id, host and timestamps. A lock is considered stale when its owner PID is
-gone or it is older than ``stale_after_s``.
+gone. Age alone cannot evict a live local owner.
 """
 
 from __future__ import annotations
@@ -15,6 +15,14 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+def default_gpu_lock_path(fallback: Path | None = None) -> Path | None:
+    """Return ``AI_GPU_LOCK_PATH`` when configured, otherwise ``fallback``."""
+    raw = os.environ.get("AI_GPU_LOCK_PATH", "").strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return fallback
 
 
 class LockTimeout(RuntimeError):
@@ -73,12 +81,32 @@ class LockInfo:
 
     @classmethod
     def from_dict(cls, data: dict) -> "LockInfo":
+        # Accept both CourseWorkspace's schema (task_id/host/ISO created_at/float acquired_at)
+        # and the shared GPU lock schema (name/float created_at).
+        raw_acquired = data.get("acquired_at")
+        raw_created = data.get("created_at")
+        acquired_at = 0.0
+        if raw_acquired is not None and raw_acquired != "":
+            acquired_at = float(raw_acquired)
+        elif raw_created is not None and raw_created != "":
+            if isinstance(raw_created, (int, float)):
+                acquired_at = float(raw_created)
+            elif isinstance(raw_created, str):
+                text = raw_created.strip()
+                try:
+                    acquired_at = float(text)
+                except ValueError:
+                    iso = text[:-1] + "+00:00" if text.endswith("Z") else text
+                    dt = datetime.fromisoformat(iso)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    acquired_at = dt.timestamp()
         return cls(
             pid=int(data.get("pid", 0)),
-            task_id=str(data.get("task_id", "")),
+            task_id=str(data.get("task_id") or data.get("name") or ""),
             host=str(data.get("host", "")),
-            created_at=str(data.get("created_at", "")),
-            acquired_at=float(data.get("acquired_at", 0.0)),
+            created_at=str(raw_created or ""),
+            acquired_at=acquired_at,
         )
 
 
@@ -122,9 +150,9 @@ class FileLock:
             except OSError:
                 pass
             return True
-        if not pid_alive(info.pid):
-            return True
-        return (time.time() - info.acquired_at) > self.stale_after_s
+        if info.host and info.host.casefold() != socket.gethostname().casefold():
+            return (time.time() - info.acquired_at) > self.stale_after_s
+        return not pid_alive(info.pid)
 
     def _create_atomically(self, info: LockInfo) -> bool:
         """Write metadata to a private temp file and link it into ``self.path``.

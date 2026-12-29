@@ -1,7 +1,7 @@
 # 文档地图
 
 > 本文件由 `scripts/check_docs.py --write` 从 `文档地图.yaml` 生成，不要手改。
-> 最后更新：2026-12-27
+> 最后更新：2026-12-29
 
 先读四份，其余按问题查表。**记录层不是指令**：审计、评估、交付记录与草案只说明当时看到了什么。
 
@@ -74,6 +74,7 @@
 - [economic-style-review.md](economic-style-review.md)：隔离风格试验与项目组人工评审流程
 - [pipeline-entry.md](pipeline-entry.md)：流水线诊断、合成回归、调用统计与迁移恢复
 - [product/跨学科生产能力矩阵与能力边界规范.md](product/跨学科生产能力矩阵与能力边界规范.md)：学科 × 内容类型 × 能力边界
+- [scene-production-guards.md](scene-production-guards.md)：场景与混音检查、增量构建和工程回归计划
 - [v2/生产方向-00-总览.md](v2/生产方向-00-总览.md)：三条产品线的分工、共用以外的差异与共用流程
 - [v2/生产方向-01-完整课程.md](v2/生产方向-01-完整课程.md)：10–20 分钟书籍/学科课程的生产方式
 - [v2/生产方向-02-新闻调查.md](v2/生产方向-02-新闻调查.md)：4–12 分钟新闻调查的生产方式
@@ -115,6 +116,7 @@
 
 ## 5. 记录（不是指令）
 
+- [local-ai-architecture-handoff.md](local-ai-architecture-handoff.md)：本地模型、共享资源与跨项目开发交接
 
 **以下不是现行规范，不要照做：**
 

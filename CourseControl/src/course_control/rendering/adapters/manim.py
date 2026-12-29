@@ -8,7 +8,7 @@ from course_control.content.contracts import Status
 from course_control.content.paths import LessonPaths
 from course_control.platform.timeouts import resolve_timeout
 from course_control.platform.utils import probe_media, run_command, which_command
-from course_control.rendering.adapters.base import StageOutcome, selected, verify_media
+from course_control.rendering.adapters.base import StageOutcome, reusable_by_time, selected, verify_media
 
 
 def run(paths: LessonPaths) -> StageOutcome:
@@ -29,7 +29,7 @@ def run(paths: LessonPaths) -> StageOutcome:
             errors.append(f"{shot.id}: manim scene must use <file>.py::<ClassName>")
             continue
         target = paths.build_root / "animation" / f"{scene_path.stem}.mp4"
-        if target.is_file() and target.stat().st_mtime >= scene_path.stat().st_mtime:
+        if reusable_by_time(paths, target, scene_path.stat().st_mtime):
             try:
                 _, shot_warnings = verify_media(
                     target,

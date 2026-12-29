@@ -12,6 +12,7 @@ class ShotDelta:
     change: str
     reasons: list[str] = field(default_factory=list)
     actions: list[str] = field(default_factory=list)
+    needs_render: bool = False
 
 
 def diff_fingerprints(previous: list[ShotFingerprint], current: list[ShotFingerprint]) -> list[ShotDelta]:
@@ -23,26 +24,29 @@ def diff_fingerprints(previous: list[ShotFingerprint], current: list[ShotFingerp
         before = old.get(shot_id)
         if before is None:
             deltas.append(
-                ShotDelta(shot_id, "redesign", ["new shot"], ["write direction", "render scene", "compose"])
+                ShotDelta(shot_id, "redesign", ["new shot"], ["write direction", "render scene", "compose"],
+                          needs_render=True)
             )
             continue
+        reasons, actions = [], []
+        change = "recompose"
+        if item.direction_sha256 != before.direction_sha256:
+            reasons.append("direction file changed")
+        if item.narration_sha256 != before.narration_sha256:
+            change = "re-narrate"
+            reasons.append("narration text changed")
+            actions.append("regenerate narration")
+        if item.scene_sha256 != before.scene_sha256:
+            change = "re-render"
+            reasons.append("scene source changed")
         if item.content_sha256 != before.content_sha256:
-            deltas.append(
-                ShotDelta(
-                    shot_id,
-                    "redesign",
-                    ["claim, visual, engine or page budget changed"],
-                    ["rewrite direction", "render scene", "re-narrate if text changed", "compose"],
-                )
-            )
-        elif item.scene_sha256 != before.scene_sha256:
-            deltas.append(ShotDelta(shot_id, "re-render", ["scene source changed"], ["render scene", "compose"]))
-        elif item.narration_sha256 != before.narration_sha256:
-            deltas.append(
-                ShotDelta(shot_id, "re-narrate", ["narration text changed"], ["regenerate narration", "recompose"])
-            )
-        elif item.direction_sha256 != before.direction_sha256:
-            deltas.append(ShotDelta(shot_id, "recompose", ["direction file changed"], ["recompose"]))
+            change = "redesign"
+            reasons.append("claim, visual, engine or page budget changed")
+            actions.insert(0, "rewrite direction")
+        if reasons:
+            needs_render = change in {"redesign", "re-render"}
+            actions.extend(["render scene", "compose"] if needs_render else ["recompose"])
+            deltas.append(ShotDelta(shot_id, change, reasons, actions, needs_render=needs_render))
     for shot_id in sorted(set(old) - set(new)):
         deltas.append(ShotDelta(shot_id, "redesign", ["shot removed"], ["recompose"]))
     return deltas

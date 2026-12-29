@@ -6,7 +6,8 @@ const root=path.resolve(process.env.TRIAL_ROOT || path.join(__dirname,'../../run
 const src=fs.readFileSync(path.join(__dirname,'style-trial.html'),'utf8');
 const id=hash(src).slice(0,12);
 const html=src.replace('</title>',' · '+id+'</title>');
-const report={source:hash(src),date:new Date(),shots:{},status:'pending'};
+const report={source:hash(src),runner:hash(fs.readFileSync(__filename)),node:process.version,
+  date:new Date(),shots:{},status:'pending',passes:0};
 const batch=path.join(root,report.date.toISOString().replace(/:/g,'-'));
 const previous=process.argv[2]?JSON.parse(fs.readFileSync(process.argv[2],'utf8')):null;
 async function check(pass){
@@ -40,7 +41,12 @@ async function check(pass){
    assert.deepEqual(exported.marks[1],{sample:'双港',variant:'D',frame:0,fps:30,category:'事实或证据'});
    await page.addStyleTag({content:'body{margin:0;padding:0;max-width:none}body>*:not(svg){display:none}svg{margin:0}'});
    const keys=[0,19,60,149,150,190,259,260,359];
-   for(let i=0;i<3;i++)for(let v=0;v<4;v++){
+   // A fully paid invoice is a boundary case for the balance view only.
+   report.inputs=await page.evaluate(()=>{
+     cases.push({...cases[0],title:'结清',paid:cases[0].total});
+     return cases;
+   });
+   for(let i=0;i<report.inputs.length;i++)for(let v=0;v<(i===3?2:4);v++){
      for(const frame of pass?[359,60,260,149,190,0,259,19,150]:keys){
        const key=[i,v,frame].join('-');
        await page.evaluate(([i,v,frame])=>draw(cases[i],v,frame),[i,v,frame]);
@@ -54,7 +60,7 @@ async function check(pass){
    }
    const defects=await page.evaluate(()=>{
      const issues=[];
-     for(const c of cases)for(const b of [0,1,2,3]){
+     for(const c of cases)for(const b of c.paid===c.total?[0,1]:[0,1,2,3]){
        for(const f of [0,149,150,259,260,359]){
          draw(c,b,f);
          const texts=Array.from(svg.querySelectorAll('text'));
@@ -83,18 +89,20 @@ async function check(pass){
      return issues;
    });
    assert.deepEqual([...errors,...defects],[]);
+   report.passes++;
  }finally{await browser.close()}
 }
 (async()=>{
  fs.mkdirSync(batch,{recursive:true});
  try{
    fs.writeFileSync(path.join(batch,'index.html'),html);
-   await check(0);await check(1);
+   await check(0);await check(1);await check(2);
    if(previous){
      report.comparedWith=previous.date;
      assert.equal(previous.status,'technical-pass');
      const old=Object.keys(previous.shots);
-     assert.ok(old.length>0,'Empty comparison report');
+     assert.equal(previous.source,report.source,'Different trial source');
+     assert.equal(old.length,Object.keys(report.shots).length,'Different sampling matrix');
      report.added=Object.keys(report.shots).filter(k=>!Object.hasOwn(previous.shots,k));
      report.changed=old.filter(k=>report.shots[k]!==previous.shots[k]);
      assert.deepEqual(report.changed,[],'Frame drift. Inspect report.changed.');

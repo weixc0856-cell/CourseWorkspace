@@ -20,7 +20,8 @@ if(mode==='code_video'){
   let src=read('CodeVideoStudio/skills/code-video/scripts/capture.mjs');
   src=replaceOnce(src,"createRequire(path.join(dir, 'package.json'))",
       'createRequire('+JSON.stringify(join(studio,'package.json'))+')');
-  src=replaceOnce(src,'lib.chromium.launch({ args: glArgs })',
+  src=replaceOnce(src,"import {browserOptions} from '../../../../scripts/shared-browser.mjs';",'');
+  src=replaceOnce(src,'lib.chromium.launch({ ...browserOptions(), args: glArgs })',
     "lib.chromium.launch({channel:'chrome',chromiumSandbox:true,args:glArgs})");
   const script=join(out,'capture.mjs');
   writeFileSync(script,src);

@@ -86,7 +86,7 @@ def report(db,root,a):
     sql = """SELECT rev,kind,topic,source,item,detail,path,active FROM provenance
       WHERE (kind='asset')=? AND (active OR ?) AND instr(lower(path),lower(?))
       AND instr(lower(topic||' '||source||' '||item||' '||detail||' '||path),lower(?))
-      ORDER BY active DESC,(path LIKE 'lessons/%') DESC,rev DESC,item LIMIT ?"""
+      ORDER BY active DESC,(path LIKE 'lessons/%') DESC,rev DESC,item,path,kind,topic,source,detail LIMIT ?"""
     found = set()
     cached = {}
     for rev,k,t,s,i,detail,path,active in db.execute(sql,(assets,a.past,a.scope,a.value,a.limit)):
@@ -97,8 +97,8 @@ def report(db,root,a):
             continue
         if assets:
             file = Path(d['path']) if path=='asset-library/catalog.json' else root/Path(path).parent/d['file']
-            status = 'historical metadata'
-            if active:
+            status = 'indexed, not verified' if active else 'historical metadata'
+            if active and a.verify:
                 status = 'missing or external'
                 if file.resolve().is_relative_to(root.resolve()) and file.is_file():
                     status = 'exists'
@@ -111,21 +111,21 @@ def report(db,root,a):
                 prefix = 'lessons/' + (t+'/' if t else '')
                 for ref, rid in db.execute("""SELECT search.path,current_rev FROM search
                     JOIN files f ON f.id=search.rowid WHERE search MATCH ?
-                    AND instr(search.path,?)=1 AND search.path<>? AND instr(search.body,?)>0 LIMIT 10""",
+                    AND instr(search.path,?)=1 AND search.path<>? AND instr(search.body,?)>0 ORDER BY search.path LIMIT 10""",
                     ('body:"'+i.replace('"','""')+'"',prefix,path,i)):
                     print('  text reference:',rid,ref)
             if active and s:
-                for other, in db.execute("SELECT DISTINCT path FROM provenance WHERE active AND kind='asset' AND source=? AND path<>?",(s,path)):
+                for other, in db.execute("SELECT DISTINCT path FROM provenance WHERE active AND kind='asset' AND source=? AND path<>? ORDER BY path",(s,path)):
                     print('  same declared hash:',other)
         else:
             print(f'[{rev}]',path,'on-disk' if active else 'past',t,s,i)
             if k=='claim':
                 if t not in cached:
-                    cached[t]=vault(t)[0]
+                    cached[t]=vault(t)[0] if a.verify else {}
                 ref=cached[t].get(s,{})
                 e=d['evidence']
-                print('  live vault' if ref else '  export only',d.get('verification'),d.get('review_status'),e.get('role'),e.get('independence_group_id'),
-                      e.get('locator'),ref.get('url') or ref.get('title') or 'no live source link')
+                print('  live vault' if ref else ('  export only' if a.verify else '  indexed'),d.get('verification'),d.get('review_status'),e.get('role'),e.get('independence_group_id'),
+                      e.get('locator'),ref.get('url') or ref.get('title') or ('no live source link' if a.verify else 'live source unchecked'))
             else:
                 print('  course evidence',d.get('access_level'),d.get('page'),d['reference'].get('url'),d.get('access_note',''))
             print(' ',d.get('statement',''))

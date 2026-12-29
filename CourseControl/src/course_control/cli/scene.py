@@ -360,6 +360,8 @@ def brand_render_command(
         paths = _paths(workspace, lesson, lesson_dir)
         if stitch:
             plan, record = run_branding(paths, force=force)
+            for warning in record.get("mix_warnings", []):
+                typer.echo(warning, err=True)
             typer.echo(
                 f"delivery: {delivery_path(paths)}  mode: {record['mode']}  "
                 f"{record['duration_s']}s"

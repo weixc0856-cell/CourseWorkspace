@@ -8,7 +8,7 @@ from course_control.content.contracts import Status
 from course_control.content.paths import LessonPaths
 from course_control.platform.timeouts import resolve_timeout
 from course_control.platform.utils import MediaInfo, run_command, which_command
-from course_control.rendering.adapters.base import StageOutcome, selected, verify_media
+from course_control.rendering.adapters.base import StageOutcome, reusable_by_time, selected, verify_media
 
 MAX_ATTEMPTS = 2
 DEFAULT_VITE_PORT = 4173
@@ -102,7 +102,7 @@ def run(paths: LessonPaths) -> StageOutcome:
         target.parent.mkdir(parents=True, exist_ok=True)
 
         # Reuse a valid, newer-than-source render. Otherwise render headlessly.
-        if target.is_file() and target.stat().st_mtime >= scene_path.stat().st_mtime:
+        if reusable_by_time(paths, target, scene_path.stat().st_mtime):
             try:
                 info, shot_warnings = _verify(target, paths, shot.expected_duration_s)
                 warnings.extend(f"{shot.id}: {item}" for item in shot_warnings)

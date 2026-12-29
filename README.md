@@ -1,5 +1,19 @@
 # CourseWorkspace 课程生产工作区
 
+工程回归从仓库根运行 `python -B -X utf8 scripts/review_tests.py`。各项目使用自己的虚拟环境。见[审查结果与后续验收计划](docs/scene-production-guards.md)。
+
+[本地模型、架构改动与后续开发计划（2026-12-29）](docs/local-ai-architecture-handoff.md)
+
+[共享运行环境、场景数据与推镜检查](docs/scene-production-guards.md)
+
+**[工程维护与生产边界](docs/pipeline-entry.md#工业化交付计划)** · [目录归属与恢复](docs/workspace-slimming.md) · [可选风格库](#动画风格库)
+
+日常工程检查在仓库根运行。迁移或依赖变更时另跑 `pipeline doctor` 和完整的 `pipeline check`。单集按项目交接和原有验收流程执行。
+
+```powershell
+.\CourseControl\.venv\Scripts\course-control.exe pipeline check --core
+```
+
 三个系列的 `<series>` 取自内容根 `projects/<series>/project.yaml` 的 `project.id`。分集源文件在 `lessons/<slug>/`，过程文件在 `build/<series>/<slug>/`，交付在 `deliver/<series>/<slug>/`。从仓库根运行 `python -B scripts/series_catalog.py` 刷新导航。
 
 
@@ -17,6 +31,31 @@
 - **CI**：[Windows 回归](.github/workflows/check.yml)，运行 7 套 Python 单测、Node 类型检查与单测、文档/路径/主题一致性检查
 - **质量基准**：[docs/知识视频质量基准.md](docs/知识视频质量基准.md)
 - **资料采集**：[docs/资料采集与预处理.md](docs/资料采集与预处理.md)
+
+## 动画风格库
+
+**离线风格中心**　双击本机 `runtime/integration-checks/style-center/index.html`。首次使用或更新固定快照后，在仓库根执行下方命令。生成器只读已安装的元数据，不执行上游演示。缺少快照时先看[接入说明](integrations/README.md)。
+
+```powershell
+.\CourseControl\.venv\Scripts\python.exe -B -X utf8 integrations/style_center.py
+node RemotionStudio/tests/style-center.cjs
+```
+
+按题材、画幅、关键词与预览状态筛选，选两项加入对照。展开评审记录，写下正反例、时码与退回原因，关闭前导出 JSON。清单导出当前筛选结果，评审导出选中项与意见。色带来自配色元数据，只有核对过文件摘要的本地样片可以播放。目录不修改审批状态。
+
+[打开在线画廊](https://doorlessai.github.io/explainer-video/)挑选风格。项目固定版本收录 133 个候选模板，线上目录可能有更新。复制本地列表第一列的风格 ID，替换下方示例中的 `inflation-basket-shrink`。
+
+在项目根目录打开 PowerShell，运行以下命令。首次使用请先按[接入说明](integrations/README.md)准备本地依赖。
+
+```powershell
+$cc = '.\CourseControl\.venv\Scripts\course-control.exe'
+$styles = & $cc external catalog explainer-video
+$styles                              # 查看全部风格
+$styles | Select-String 'finance|map|inflation'  # 按关键词筛选
+& $cc external preview inflation-basket-shrink
+```
+
+打开命令输出目录中的 `check.mp4` 查看 1 秒、12 帧的技术样片。预览不会修改课程或批准模板进入生产。正式使用前请按[项目评审流程](docs/economic-style-review.md)复核。
 
 ## 课程与项目材料
 
@@ -76,11 +115,13 @@ flowchart TD
 
 #### 极速上手常用命令：
 ```powershell
-# 1. 检查物理路径、目录联接、大纲/卡片对齐与 Git 大文件安全防护
+# 1. 只读检查路径、目录联接、大纲与卡片、Git 已跟踪和未忽略的文件
 python scripts/course_pipeline.py status
+# 按需递归统计内容根 build 和 deliver 体积，统计结果包含受保护原件
+python scripts/course_pipeline.py status --footprint
 
-# 2. 根据最新的 COURSE_MAP.md 毫秒级自动同步/更新/归档卡片槽位
-python scripts/course_pipeline.py sync --course automotive-aerodynamics
+# 2. 仅在获准同步全部模块时执行，会写入课程卡
+python scripts/course_pipeline.py --course automotive-aerodynamics sync --all
 
 # 3. 预览三个缓存目录，去掉 --dry-run 才实际清理
 python scripts/course_pipeline.py clean-build --dry-run

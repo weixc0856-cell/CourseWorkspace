@@ -180,6 +180,10 @@ def producer_rebuild_command(
         raise typer.Exit(0)
     for delta in rebuild.deltas:
         typer.echo(f"{delta.shot_id}: {delta.change} ({'; '.join(delta.reasons)})")
+        typer.echo("  actions: " + ", ".join(delta.actions))
+    if not rebuild.shot_ids:
+        typer.echo("No scene render required. Follow the pending actions above.")
+        raise typer.Exit(0)
     typer.echo(f"authorized: {'yes' if rebuild.authorized else 'no'}")
     typer.echo("command: " + " ".join(rebuild.command))
     if not execute:

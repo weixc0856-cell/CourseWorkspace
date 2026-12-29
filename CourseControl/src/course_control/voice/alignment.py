@@ -18,6 +18,7 @@ from pathlib import Path
 from course_control.content.paths import LessonPaths
 from course_control.platform.utils import run_command, which_command
 from course_control.platform.workspace_layout import runtime_root
+from course_control.voice.engineering_text import normalize_for_alignment
 
 PASS = "PASS"
 WARN = "WARN"
@@ -57,8 +58,8 @@ _TRAD_TO_SIMP = str.maketrans(
 )
 
 
-def _tokens(text: str) -> list[str]:
-    """Tokenize English words or CJK characters for coverage comparison.
+def _tokens_with_audit(text: str) -> tuple[list[str], list[str]]:
+    """Tokenize English words or CJK characters and return (tokens, applied_rules).
 
     CJK ASR often returns traditional characters while the approved script is
     simplified; normalize the common variants before comparing, otherwise every
@@ -66,19 +67,14 @@ def _tokens(text: str) -> list[str]:
     """
     if re.search(r"[一-鿿]", text):
         normalized = text.translate(_TRAD_TO_SIMP)
-        return [ch for ch in normalized if "一" <= ch <= "鿿" or ch.isalnum()]
-    # Whisper may place the fractional part and abbreviated unit in separate
-    # word records, e.g. "76 .3 km/h". Preserve the digits for comparison.
-    cleaned = re.sub(r"(?<=\d)\s+\.(?=\d)", ".", text.lower())
-    cleaned = re.sub(r"(?<=\d)\s*,(?=\d{3}(?!\d))", "", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*[-–]\s*(?=\d+\s*%)", " to ", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*%", " percent", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*km\s*/?\s*h\b", " kilometers per hour", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*km\b", " kilometers", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*kg\b", " kilograms", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*m(?=\s+per second\b)", " meters", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*n\b", " newtons", cleaned)
-    return re.findall(r"[a-z]+(?:'[a-z]+)?|[0-9]+(?:\.[0-9]+)?", cleaned)
+        rules = ["trad_to_simp"] if normalized != text else []
+        return [ch for ch in normalized if "一" <= ch <= "鿿" or ch.isalnum()], rules
+    cleaned, rules = normalize_for_alignment(text)
+    return re.findall(r"[a-z]+(?:'[a-z]+)?|[0-9]+(?:\.[0-9]+)?", cleaned), rules
+
+
+def _tokens(text: str) -> list[str]:
+    return _tokens_with_audit(text)[0]
 
 
 @dataclass
@@ -108,6 +104,9 @@ def align_cues(
     assigned: set[int] = set()
     mismatches: list[dict] = []
     coverages: list[float] = []
+    rule_counts: dict[str, int] = {}
+    audit_samples: list[dict] = []
+    normalized_cues = 0
 
     for cue in cues:
         start = int(cue["start_ms"])
@@ -118,8 +117,26 @@ def align_cues(
             if start - margin_ms <= midpoint <= end + margin_ms:
                 chosen.append(index)
                 assigned.add(index)
-        reference = _tokens(str(cue.get("en") or cue.get("text") or ""))
-        hypothesis = _tokens(" ".join(words[index].text for index in chosen))
+        raw_cue = str(cue.get("en") or cue.get("text") or "").strip()
+        raw_asr = " ".join(words[index].text.strip() for index in chosen if words[index].text.strip())
+        reference, cue_rules = _tokens_with_audit(raw_cue)
+        hypothesis, asr_rules = _tokens_with_audit(raw_asr)
+        applied_rules = sorted(set(cue_rules + asr_rules))
+        if applied_rules:
+            normalized_cues += 1
+            for rule in applied_rules:
+                rule_counts[rule] = rule_counts.get(rule, 0) + 1
+            if len(audit_samples) < 25:
+                audit_samples.append(
+                    {
+                        "index": cue.get("index"),
+                        "rules": applied_rules,
+                        "raw_cue": raw_cue[:200],
+                        "normalized_cue": " ".join(reference)[:200],
+                        "raw_asr": raw_asr[:200],
+                        "normalized_asr": " ".join(hypothesis)[:200],
+                    }
+                )
         if reference:
             matcher = difflib.SequenceMatcher(None, reference, hypothesis)
             matched = sum(block.size for block in matcher.get_matching_blocks())
@@ -136,6 +153,9 @@ def align_cues(
                     "coverage": round(coverage, 3),
                     "cue": " ".join(reference)[:200],
                     "asr": " ".join(hypothesis)[:200],
+                    "raw_cue": raw_cue[:200],
+                    "raw_asr": raw_asr[:200],
+                    "applied_rules": applied_rules,
                 }
             )
 
@@ -169,6 +189,11 @@ def align_cues(
         "mean_coverage": round(sum(coverages) / len(coverages), 3) if coverages else 0.0,
         "mismatches": mismatches,
         "uncovered_speech": uncovered,
+        "normalization_audit": {
+            "normalized_cues": normalized_cues,
+            "rule_counts": dict(sorted(rule_counts.items())),
+            "samples": audit_samples,
+        },
     }
 
 

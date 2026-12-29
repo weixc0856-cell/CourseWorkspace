@@ -15,7 +15,9 @@ import yaml
 
 from course_control.voice.audio_plan import build_audio_plan
 from course_control.content.contracts import Status
-from course_control.content.paths import LessonPaths
+from course_control.content.paths import LessonPaths, mix_source
+from course_control.platform.atomic import write_json_atomic
+from course_control.platform.media import sha256_file
 from course_control.platform.utils import probe_media, run_command, which_command
 
 
@@ -51,11 +53,40 @@ def bgm_source(workspace: Path, track_id: str) -> Path | None:
     ``<bgm_root>/schubert_d664_piano.wav``.  The root comes from the local
     (git-ignored) ``config/local-paths.yaml``.
     """
-    root = _load_local_paths(workspace).get("bgm_root")
+    local = _load_local_paths(workspace)
+    root = local.get("bgm_root")
     if not root:
         return None
     name = track_id.removeprefix("bgm_")
+    if not name or Path(name).name != name or "/" in name or "\\" in name:
+        return None
     base = Path(str(root))
+    ai = local.get("ai_root")
+    base = base.resolve()
+    shared = (Path(ai) / "assets/audio/bgm").resolve() if ai else None
+    if shared and base != shared and base.is_relative_to(shared):
+        return None
+    if base == shared or (base.parent / "manifest.json").exists() or any(
+        p.as_posix().lower().endswith("/assets/audio/bgm") for p in (base, *base.parents)
+    ):
+        if base != shared:
+            return None
+        # Shared storage includes review-only files. Never resolve them by filename.
+        try:
+            manifest = json.loads((base.parent / "manifest.json").read_text(encoding="utf8"))
+            matches = [r for r in manifest["assets"] if r["id"] == "bgm_" + name]
+            if len(matches) != 1:
+                return None
+            record = matches[0]
+            candidate = (Path(ai) / record["path"]).resolve()
+            if (record.get("status") != "APPROVED" or record.get("commercial_allowed") is not True
+                    or record.get("review_status") == "REJECTED"
+                    or not candidate.is_relative_to(base.resolve()) or candidate.suffix.lower() != ".wav"
+                    or not candidate.is_file() or sha256_file(candidate) != record.get("sha256")):
+                return None
+            return candidate
+        except (OSError, KeyError, TypeError, ValueError):
+            return None
     for candidate in (base / f"{name}.wav", base / "commons" / f"{name}.wav"):
         if candidate.is_file():
             return candidate
@@ -82,8 +113,7 @@ def mix_lesson(
     build_root = paths.build_root
     final_dir = build_root / "final"
     if source_name is None:
-        captioned = final_dir / "course-video-captioned.mp4"
-        source_name = captioned.name if captioned.is_file() else "course-video.mp4"
+        source_name = mix_source(paths).name
     final = final_dir / source_name
     report_path = build_root / "audio" / "mix.json"
     report: dict = {
@@ -99,10 +129,9 @@ def mix_lesson(
         report["errors"] = list(errors or [])
         report["warnings"] = list(warnings or [])
         report["output"] = str(output) if output else None
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        if status == Status.PASS and output is not None:
+            report["output_sha256"] = sha256_file(output)
+        write_json_atomic(report_path, report)
         return MixResult(
             status=status,
             output=output,
@@ -117,6 +146,7 @@ def mix_lesson(
             Status.SKIPPED, errors=[f"final video not found: {final}"]
         )
 
+    report["source_sha256"] = sha256_file(final)
     plan = build_audio_plan(paths.lesson)
     report["plan"] = plan.model_dump(mode="json")
     if plan.status != "ready":

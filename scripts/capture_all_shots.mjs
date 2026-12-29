@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import {browserOptions} from './shared-browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,7 +25,7 @@ async function capture() {
   const fileUrl = pathToFileURL(htmlFile).href;
   console.log(`[Playwright] Opening local file from Content Root: ${fileUrl}`);
 
-  const browser = await chromium.launch({
+  const browser = await chromium.launch({ ...browserOptions(),
     headless: true,
     args: ['--allow-file-access-from-files', '--disable-web-security']
   });

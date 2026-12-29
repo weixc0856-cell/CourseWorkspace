@@ -15,7 +15,7 @@ from ai_runtime.budget import (
     estimate_messages_tokens,
     estimate_text_tokens,
 )
-from ai_runtime.locks import FileLock, LockTimeout
+from ai_runtime.locks import FileLock, LockTimeout, default_gpu_lock_path
 from ai_runtime.tasks import TaskRecord, TaskStore
 
 
@@ -75,6 +75,11 @@ class FileLockTest(unittest.TestCase):
         second.acquire()
         second.release()
 
+    def test_live_owner_survives_timeout(self):
+        lock = FileLock(self.path, task_id="render", stale_after_s=0)
+        with lock:
+            self.assertFalse(lock.is_stale(lock.read()))
+
     def test_stale_lock_is_reclaimed(self):
         self.path.parent.mkdir(parents=True)
         self.path.write_text(
@@ -112,6 +117,30 @@ class FileLockTest(unittest.TestCase):
         lock._held = True
         lock.release()
         self.assertTrue(self.path.exists(), "foreign lock must survive")
+
+    def test_reads_numeric_timestamp_lock_schema(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(
+            json.dumps({"pid": os.getpid(), "name": "a750_gpu:wan", "created_at": time.time()}),
+            encoding="utf-8",
+        )
+        lock = FileLock(self.path, task_id="cw", timeout_s=0)
+        info = lock.read()
+        self.assertIsNotNone(info)
+        self.assertEqual(info.pid, os.getpid())
+        self.assertEqual(info.task_id, "a750_gpu:wan")
+        self.assertFalse(lock.is_stale(info))
+
+    def test_default_gpu_lock_path_respects_env(self):
+        from unittest.mock import patch
+
+        fallback = self.path
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("AI_GPU_LOCK_PATH", None)
+            self.assertEqual(default_gpu_lock_path(fallback), fallback)
+        custom = self.path.parent / "shared_a750.lock"
+        with patch.dict(os.environ, {"AI_GPU_LOCK_PATH": str(custom)}):
+            self.assertEqual(default_gpu_lock_path(fallback), custom.resolve())
 
 
 class TaskStoreTest(unittest.TestCase):

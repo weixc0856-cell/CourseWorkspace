@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; base-uri 'none'; form-action 'none'">
+<title>镜头风格库 · Course Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#172f34;font:15px/1.65 system-ui,"Microsoft Yahei",sans-serif}
+main{max-width:1420px;margin:auto;padding:32px 4vw}header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.04em;margin:4px 0}h2{font-size:20px;line-height:1.4;margin:12px 0 4px}
+small,code{font-size:13px;color:#526968;overflow-wrap:anywhere}strong{color:#026458;letter-spacing:.1em}
+button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #c5cfca;padding:8px 12px;border-radius:7px;max-width:100%}
+button,summary{cursor:pointer}button:hover,button[aria-pressed=true],#export{background:#12584f;color:white}nav{margin:22px 0 14px}input{flex:1;min-width:200px}
+#cards,#compare{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));margin:16px 0}
+article,details{background:white;border:1px solid #dde1da;border-radius:12px;padding:20px;min-width:0;overflow-wrap:anywhere}
+article{display:flex;flex-direction:column}article p{margin:8px 0}article footer{margin-top:auto;padding-top:16px}
+.palette{display:flex;height:42px;border-radius:6px;overflow:hidden;margin:14px 0 6px;border:1px solid #eee}.palette span{flex:1}
+video,textarea{width:100%;margin-top:10px}textarea{min-height:110px}#compare article{border-color:#12584f}
+#compare:empty,dialog:not([open]){display:none}dialog{width:min(840px,95vw);border:0;border-radius:12px}dialog::backdrop{background:#102d33cc}
+</style>
+<main>
+<header><div><strong>COURSE STUDIO　/　01</strong><h1>镜头风格库</h1><code id="origin"></code></div>
+<div><button id="list">导出筛选清单</button> <button id="export">导出评审记录</button></div></header>
+<p id="info"></p>
+<details><summary>评审记录 · 仅保留在本页，关闭前请导出</summary>
+<textarea id="notes" aria-label="评审记录" placeholder="评审人、日期、正反样例和时码、预期答案、实际理解、退回原因、责任人和复验要求"></textarea></details>
+<section id="compare" aria-label="对照区"></section>
+<nav>
+<input id="q" type="search" aria-label="搜索" placeholder="搜任务、动作、视觉技法或 ID，如 通胀 / map">
+<select id="group" aria-label="题材"><option value="">全部题材</option></select>
+<select id="ratio" aria-label="画幅"><option value="">全部画幅</option></select>
+<select id="media" aria-label="预览"><option value="">全部预览状态</option><option value="yes">有样片</option><option value="no">缺样片</option></select>
+<select id="state" aria-label="评审状态"><option value="">全部评审状态</option><option>候选</option><option>试验</option><option>已批准</option><option>停用</option></select>
+<button id="reset">重置</button></nav>
+<div class="row"><strong id="count" aria-live="polite"></strong><small id="selection"></small></div>
+<section id="cards" aria-label="候选风格"></section>
+<dialog><div class="row"><b>技术样片 · 960 × 540 / 12 帧</b><button id="close">关闭</button></div><video controls muted playsinline></video></dialog>
+</main>
+<script>
+const data=__MANIFEST__;
+const clip="__CLIP__";
+const $=id=>document.getElementById(id);
+const selected=new Set();
+let filtered=[];
+const items=data.items.sort((a,b)=>Number(b.preview)-Number(a.preview));
+$('origin').textContent=data.repo+'  /  '+data.commit.slice(0,10);
+$('info').textContent=items.length+' 个候选 · '+items.filter(x=>x.preview).length+' 个本地样片。色带为模板配色，时长为原始演示标注。许可、参数替换与生产使用均待复核。';
+for(const [id,values] of [['group',items.map(x=>x.stationTitleZh)],['ratio',items.flatMap(x=>x.supports)]]){
+ for(const v of new Set(values)) $(id).add(new Option(v,v));
+}
+function add(parent,tag,text){
+ const node=document.createElement(tag);
+ node.textContent=text;
+ parent.append(node);
+ return node;
+}
+function card(x,compare=false){
+ const a=document.createElement('article');
+ add(a,'small',x.stationTitleZh+' · '+x.status);
+ add(a,'h2',x.titleZh);
+ add(a,'code',x.id);
+ const colors=add(a,'div','');colors.className='palette';
+ for(const c of x.palette){const swatch=add(colors,'span','');swatch.style.background=c;swatch.title=c}
+ add(a,'small',x.supports.join(' / ')+'　·　'+x.duration+' s');
+ add(a,'p',x.taglineZh);
+ add(a,'b',x.bestForZh.join(' · '));
+ add(a,'small',x.tech.join(' / '));
+ if(compare){
+   add(a,'p',x.titleEn);
+   add(a,'code',x.source);
+   add(a,'small','可替换字段 '+x.editable+' · 授权 '+x.rights);
+ }
+ const footer=add(a,'footer','');footer.className='row';
+ if(x.preview){
+   add(footer,'button','播放样片').onclick=()=>{
+     document.querySelector('video').src='data:video/mp4;base64,'+clip;
+     document.querySelector('dialog').showModal();
+   };
+ }else add(footer,'small','暂无本地样片');
+ const active=selected.has(x.id);
+ const button=add(footer,'button',active?'移出对照':'加入对照');
+ button.setAttribute('aria-pressed',String(active));
+ button.disabled=!active&&selected.size>=2;
+ button.onclick=()=>{if(active)selected.delete(x.id);else selected.add(x.id);render()};
+ return a;
+}
+function render(){
+ const words=$('q').value.toLowerCase().trim().split(/\s+/);
+ filtered=items.filter(x=>{
+   const text=[x.id,x.titleZh,x.titleEn,x.stationTitleZh,x.taglineZh,x.taglineEn,...x.bestForZh,...x.bestForEn,...x.tech].join(' ').toLowerCase();
+   return words.every(w=>text.includes(w))&&(!$('group').value||x.stationTitleZh===$('group').value)
+    &&(!$('ratio').value||x.supports.includes($('ratio').value))
+    &&(!$('media').value||x.preview===($('media').value==='yes'))
+    &&(!$('state').value||x.status===$('state').value);
+ });
+ $('compare').replaceChildren(...[...selected].map(id=>card(items.find(x=>x.id===id),true)));
+ $('cards').replaceChildren(...filtered.map(x=>card(x)));
+ $('count').textContent=filtered.length+' / '+items.length+(filtered.length?'':'　没有匹配项');
+ $('selection').textContent='已选 '+selected.size+' / 2　加入对照后在页首比较';
+}
+function save(name,record){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download=name+'.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+$('list').onclick=()=>save('candidates',{...data,items:filtered});
+$('export').onclick=()=>save('review',{repo:data.repo,commit:data.commit,created:new Date().toISOString(),ids:[...selected],notes:$('notes').value});
+$('close').onclick=()=>document.querySelector('dialog').close();
+document.querySelector('dialog').onclose=()=>document.querySelector('video').pause();
+document.querySelector('nav').oninput=render;
+$('reset').onclick=()=>{for(const el of document.querySelectorAll('nav input,nav select'))el.value='';render()};
+render();
+</script></html>

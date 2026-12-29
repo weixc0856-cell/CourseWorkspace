@@ -7,8 +7,8 @@ Mirrors the industrial physical separation architecture:
 Usage:
   python scripts/course_pipeline.py status
   python scripts/course_pipeline.py init-lesson T3-02 --dry-run
-  python scripts/course_pipeline.py sync [--course automotive-aerodynamics] [--all]
-  python scripts/course_pipeline.py clean-build [--course automotive-aerodynamics]
+  python scripts/course_pipeline.py --course automotive-aerodynamics sync --all
+  python scripts/course_pipeline.py clean-build --dry-run
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ import yaml
 
 from scripts.check_build_layout import repo_root_audit
 from scripts.resolve_paths import (
-    check_and_ensure_junction,
     get_content_root,
     get_course_map_path,
     get_episodes_dir,
@@ -41,6 +40,14 @@ from scripts.sync_episode_cards import sync_cards
 
 
 PROTECTED_BUILD_DIRS = ("south-sea-bubble-8act", "tulip-mania", "mississippi-bubble")
+
+
+def git_inventory(workspace: Path) -> list[str]:
+    result = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=workspace, capture_output=True, check=True,
+    )
+    return [os.fsdecode(path) for path in result.stdout.split(b"\0") if path]
 
 
 def cmd_status(args: argparse.Namespace) -> None:
@@ -56,7 +63,9 @@ def cmd_status(args: argparse.Namespace) -> None:
     print(f"  • Code Workspace (Git Repo) : {workspace}")
     print(f"  • Content Root (Media/Data) : {content_root} {'[OK]' if content_root.exists() else '[NOT FOUND]'}")
 
-    junction_ok, junction_msg = check_and_ensure_junction(workspace)
+    junction = workspace / "content_data"
+    junction_ok = content_root.is_dir() and junction.is_dir() and junction.samefile(content_root)
+    junction_msg = f"{junction} -> {junction.resolve()} (expected {content_root})"
     print(f"  • Directory Junction        : {'[OK]' if junction_ok else '[WARN]'} {junction_msg}")
 
     # Multi-root workspace file
@@ -101,7 +110,7 @@ def cmd_status(args: argparse.Namespace) -> None:
 
     # 3. Git Boundary & Large File Security Audit
     print(f"\n[3. Git Isolation & Large File Security Audit]")
-    failed = False
+    failed = not content_root.is_dir() or (os.path.lexists(junction) and not junction_ok)
     root_errors = repo_root_audit(workspace)
     if root_errors:
         failed = True
@@ -111,16 +120,10 @@ def cmd_status(args: argparse.Namespace) -> None:
     else:
         print(f"  • Repo Root Cleanliness     : [PASS] No course artifacts at the code workspace root.")
     try:
-        git_res = subprocess.run(
-            ["git", "status", "--porcelain"],
-            cwd=str(workspace),
-            capture_output=True,
-            text=True,
-        )
-        staged_or_untracked = git_res.stdout.splitlines()
+        paths = git_inventory(workspace)
         forbidden_media_exts = {".mp4", ".mov", ".wav", ".mp3", ".gguf", ".safetensors", ".blend1"}
-        leaked_media = [line for line in staged_or_untracked if any(line.endswith(ext) for ext in forbidden_media_exts)]
-        leaked_content = [line for line in staged_or_untracked if "content_data" in line]
+        leaked_media = [p for p in paths if Path(p).suffix.lower() in forbidden_media_exts]
+        leaked_content = [p for p in paths if p.split("/")[0].lower() == "content_data"]
 
         if not leaked_media and not leaked_content:
             print(f"  • Large File Leak Guard     : [PASS] Zero media or content_data files tracked by Git.")
@@ -130,20 +133,23 @@ def cmd_status(args: argparse.Namespace) -> None:
                 print(f"  • Large File Leak Guard     : [FAIL] Leaked media files detected: {leaked_media}")
             if leaked_content:
                 print(f"  • Junction Leak Guard       : [FAIL] content_data is leaking into Git!")
-        print(f"  • Git Working Tree State    : {len(staged_or_untracked)} pending items.")
-    except Exception as e:
-        print(f"  • Git Audit                 : [WARN] Git check error: {e}")
+        print(f"  • Git inventory             : {len(paths)} tracked or unignored paths.")
+    except (OSError, subprocess.CalledProcessError) as e:
+        failed = True
+        print(f"  • Git Audit                 : [FAIL] Git check error: {e}")
 
     # 4. Storage & Build Directory Footprint
     print(f"\n[4. Content Storage Footprint]")
     build_dir = content_root / "build"
     deliver_dir = content_root / "deliver"
-    if build_dir.exists():
+    if not getattr(args, "footprint", False):
+        print("  Use status --footprint to scan build and deliver.")
+    elif build_dir.exists():
         build_mb = sum(f.stat().st_size for f in build_dir.rglob("*") if f.is_file()) / (1024 * 1024)
-        print(f"  • build/ (Intermediate)     : {build_mb:.1f} MB (reconstructible cache)")
-    if deliver_dir.exists():
+        print(f"  • build/ (Intermediate)     : {build_mb:.1f} MiB (includes protected sources)")
+    if getattr(args, "footprint", False) and deliver_dir.exists():
         deliver_mb = sum(f.stat().st_size for f in deliver_dir.rglob("*") if f.is_file()) / (1024 * 1024)
-        print(f"  • deliver/ (Final Masters)  : {deliver_mb:.1f} MB (permanent deliverables)")
+        print(f"  • deliver/ (Final Masters)  : {deliver_mb:.1f} MiB (permanent deliverables)")
 
     print("\n================================================================================")
     if failed:
@@ -218,7 +224,8 @@ def main() -> None:
     parser.add_argument("--course", default="automotive-aerodynamics", help="Course ID")
     subparsers = parser.add_subparsers(dest="command")
 
-    subparsers.add_parser("status", help="Inspect pipeline, junction, git isolation and course status")
+    status = subparsers.add_parser("status", help="Inspect pipeline, junction, git isolation and course status")
+    status.add_argument("--footprint", action="store_true", help="Also scan build and deliver sizes")
     init = subparsers.add_parser("init-lesson", help="Start a new lesson from the signed course master and its card")
     init.add_argument("episode")
     init.add_argument("--dry-run", action="store_true")

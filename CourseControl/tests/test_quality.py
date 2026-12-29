@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from course_control.voice.audio_mix import bgm_source, mix_lesson
+from course_control.rendering.branding import BrandError, check_mix
 from course_control.content.contracts import Status
 from course_control.quality.media_qc import INCOMPLETE, _parse_srt, run_media_qc
 from course_control.content.paths import LessonPaths
@@ -90,6 +91,42 @@ shots:
         self.assertEqual(bgm_source(self.workspace, "bgm_track"), root / "track.wav")
         self.assertIsNone(bgm_source(self.workspace, "bgm_missing"))
 
+    def test_brand_rechecks_track_and_resume(self):
+        import hashlib
+        import json
+        from course_control.content.contracts import BgmCue
+        from course_control.content.paths import mix_source
+        from course_control.platform.checkpoint import stage_inputs
+        from course_control.voice.audio_plan import build_audio_plan
+
+        root = self.paths.build_root
+        self.paths.lesson.audio.bgm.append(BgmCue(
+            track_id="test", start_s=0, end_s=1, license_status="public_domain",
+            commercial_allowed=True))
+        with self.assertRaisesRegex(BrandError, "mixed master missing"):
+            check_mix(self.paths)
+        library = self.workspace / "music"
+        library.mkdir()
+        (self.workspace / "config").mkdir()
+        (self.workspace / "config/local-paths.yaml").write_text(
+            f"bgm_root: {library.as_posix()}\n", encoding="utf8")
+        track = library / "test.wav"
+        track.write_bytes(b"fixture")
+        (root / "final").mkdir(parents=True, exist_ok=True)
+        mix_source(self.paths).write_bytes(b"fixture")
+        (root / "final/course-video-mixed.mp4").write_bytes(b"fixture")
+        digest = hashlib.sha256(b"fixture").hexdigest()
+        (root / "audio").mkdir(exist_ok=True)
+        (root / "audio/mix.json").write_text(json.dumps({
+            "status": "pass", "plan": build_audio_plan(self.paths.lesson).model_dump(mode="json"),
+            "source_sha256": digest, "output_sha256": digest, "source_asset": {"sha256": digest},
+        }), encoding="utf8")
+        self.assertEqual(check_mix(self.paths), [])
+        track.write_bytes(b"changed")
+        with self.assertRaisesRegex(BrandError, "BGM changed"):
+            check_mix(self.paths)
+        self.assertIn("!resume_blocked", stage_inputs(self.paths, "brand"))
+
     def test_mix_is_skipped_without_final_video(self) -> None:
         result = mix_lesson(self.workspace, self.paths)
         self.assertEqual(result.status, Status.SKIPPED)
@@ -123,6 +160,30 @@ shots:
         self.assertEqual(result.report.get("mode"), "loudness_only")
         self.assertIsNotNone(result.output)
         self.assertTrue(result.output.is_file())
+        self.assertEqual(check_mix(self.paths), [])
+        saved = result.report_path.read_bytes()
+        result.report_path.unlink()
+        with self.assertRaisesRegex(BrandError, "Missing mix report"):
+            check_mix(self.paths)
+        result.report_path.write_bytes(saved)
+        from course_control.content.contracts import BgmCue
+        self.paths.lesson.audio.bgm.append(BgmCue(track_id="changed", start_s=0, end_s=1))
+        with self.assertRaisesRegex(BrandError, "Audio plan"):
+            check_mix(self.paths)
+        self.paths.lesson.audio.bgm.clear()
+        captioned = final_dir / "course-video-captioned.mp4"
+        captioned.write_bytes(b"new burn")
+        with self.assertRaisesRegex(BrandError, "Mix source changed"):
+            check_mix(self.paths)
+        captioned.unlink()
+        original = source.read_bytes()
+        source.write_bytes(b"replacement")
+        with self.assertRaisesRegex(BrandError, "Mix source changed"):
+            check_mix(self.paths)
+        source.write_bytes(original)
+        result.output.write_bytes(b"other master")
+        with self.assertRaisesRegex(BrandError, "differs from the mix report"):
+            check_mix(self.paths)
 
     def test_teaching_qa_never_claims_learner_evidence(self) -> None:
         report, target = run_teaching_qa(self.workspace, self.paths)

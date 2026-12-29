@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {browserOptions} from '../../scripts/shared-browser.mjs';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
@@ -169,7 +170,7 @@ try {
   try {
     browser = await chromium.launch({channel: 'chrome', headless: true, args: launchArgs});
   } catch {
-    browser = await chromium.launch({headless: true, args: launchArgs});
+    browser = await chromium.launch({...browserOptions(), headless: true, args: launchArgs});
   }
   const page = await browser.newPage({viewport: {width: 640, height: 360}});
   page.on('console', (message) => {

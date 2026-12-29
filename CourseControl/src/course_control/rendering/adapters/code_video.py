@@ -10,11 +10,12 @@ from course_control.quality.code_video_qc import check_video, contact_sheet
 from course_control.content.contracts import Status
 from course_control.content.paths import LessonPaths, is_under
 from course_control.rendering.simulation import load_spec, run_simulation, write_data
+from course_control.rendering.scene_binding import check_scene
 from course_control.rendering.theme import write_theme_json
 from course_control.platform.vendor import sync_one, uses_three
 from course_control.platform.timeouts import resolve_timeout
 from course_control.platform.utils import run_command, which_command
-from course_control.rendering.adapters.base import StageOutcome, selected
+from course_control.rendering.adapters.base import StageOutcome, reusable_by_time, selected
 
 
 def _project_for(paths: LessonPaths, shot) -> Path:
@@ -88,6 +89,11 @@ def run(paths: LessonPaths) -> StageOutcome:
     for shot in shots:
         spec_path, _ = paths.scene_path(shot)
         project = _project_for(paths, shot)
+        try:
+            explainer = check_scene(paths.workspace, spec_path, shot, (width, height))
+        except (OSError, ValueError) as exc:
+            errors.append(f"{shot.id}: {exc}")
+            continue
         # A declared scene theme is materialised next to the scene so the page
         # can read the same tokens every engine uses.  No theme, no file.
         if getattr(shot, "theme", None):
@@ -136,8 +142,11 @@ def run(paths: LessonPaths) -> StageOutcome:
         ]
         # The capture script is outside the shot directory but still determines
         # the pixels: changes to it must invalidate the cached capture.
+        browser_helper = paths.workspace / "scripts/shared-browser.mjs"
+        if browser_helper.is_file():
+            sources.append(browser_helper)
         newest = max(path.stat().st_mtime for path in [*sources, skill])
-        if target.is_file() and target.stat().st_mtime >= newest:
+        if not explainer and reusable_by_time(paths, target, newest):
             warnings.append(f"{shot.id}: reused cached capture")
         else:
             temp = build_root / "tmp" / "code-video" / f"{project.name}.mp4"
@@ -162,6 +171,9 @@ def run(paths: LessonPaths) -> StageOutcome:
             except ValueError as exc:
                 errors.append(f"{shot.id}: {exc}")
                 continue
+            if explainer:
+                command = [*which_command("node"), *explainer, str(fps), str(temp),
+                           str(shot.expected_duration_s or 0)]
             result = run_command(
                 command,
                 project,

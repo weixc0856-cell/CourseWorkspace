@@ -7,6 +7,12 @@ from course_control.content.contracts import Status
 from course_control.platform.utils import MediaInfo, probe_media
 
 
+def reusable_by_time(paths, target: Path, newest_input: float) -> bool:
+    """Explicitly selected shots must not reuse a stale output just because it is newer."""
+    return (not getattr(paths, "selected_shot_ids", None)
+            and target.is_file() and target.stat().st_mtime >= newest_input)
+
+
 def selected(paths, shot_id: str) -> bool:
     """Shot filter for partial renders; mocks without the method select all."""
     checker = getattr(paths, "selects", None)

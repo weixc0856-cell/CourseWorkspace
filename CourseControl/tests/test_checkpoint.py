@@ -14,7 +14,133 @@ def outcome(name: str, output: Path, status: Status = Status.PASS) -> StageOutco
     return StageOutcome(name, status, outputs=[output], warnings=["rendered"])
 
 
+class MediaResumeTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        workspace = Path(__file__).resolve().parents[2]
+        fixture = workspace / "CourseControl/tests/fixtures/lesson-smoke"
+        self.paths = LessonPaths.load(workspace, fixture)
+        self.paths.build_root_override = self.root
+
+    def assert_consumers(self, relative, *expected):
+        stages = ("capture_slides", "render:blender", "collect", "compose", "burn_subtitles", "brand")
+        file = self.root / relative
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"first")
+        before = {name: stage_inputs(self.paths, name) for name in stages}
+        file.write_bytes(b"other")
+        affected = {name for name in stages if before[name] != stage_inputs(self.paths, name)}
+        self.assertEqual(affected, set(expected), relative)
+
+    def test_browser_dependencies(self):
+        from unittest.mock import patch
+        browser = self.root / "browser.exe"
+        with patch.dict("os.environ", COURSE_CHROME_EXECUTABLE=str(browser)):
+            for stage in ("render:code_video", "render:motion_canvas"):
+                browser.unlink(missing_ok=True)
+                self.assertIn("!resume_blocked", stage_inputs(self.paths, stage))
+                browser.write_bytes(b"first")
+                inputs = stage_inputs(self.paths, stage)
+                self.assertIn("scripts/shared-browser.mjs", inputs)
+                browser.write_bytes(b"second")
+                self.assertNotEqual(inputs, stage_inputs(self.paths, stage))
+
+    def test_custom_narration_same_duration(self):
+        self.paths.lesson.narration.source = "revision.wav"
+        self.assert_consumers("narration/revision.wav", "collect", "compose")
+        self.assert_consumers("narration/narration.wav")
+
+    def test_measured_only(self):
+        self.assert_consumers("narration/narration.meta.json")
+        self.paths.lesson.narration.timing = "measured"
+        self.assert_consumers("narration/narration.meta.json", "collect")
+
+    def test_word_alignment_and_generated_captions(self):
+        self.paths.lesson.subtitles.mode = "word"
+        self.paths.lesson.subtitles.word_source = "quality/words-v2.json"
+        self.assert_consumers("quality/words-v2.json", "collect")
+        self.assert_consumers("subtitles.words.json", "compose")
+
+    def test_burn_inputs(self):
+        self.paths.lesson.subtitles.render = "burn_in"
+        self.assert_consumers("subtitles/bilingual.draft.json", "collect")
+        self.assert_consumers("subtitles.ass", "burn_subtitles")
+        self.assert_consumers("final/course-video-captioned.mp4", "brand")
+
+    def test_recording_outside_slides(self):
+        self.paths.lesson.compose.base_video = "recordings/base.mp4"
+        self.assert_consumers("recordings/base.mp4", "collect", "compose")
+
+    def test_scene_assets_and_manifest(self):
+        self.paths.lesson.compose.mode = "scene"
+        self.assert_consumers("scenes/manifest.json", "collect", "compose")
+        self.assert_consumers("scenes/page-1.mp4", "collect", "compose")
+
+    def test_generated_brand_plan_is_not_an_input(self):
+        self.assert_consumers("brand/plan.json")
+
+    def test_mix_tracks_the_active_master_and_report(self):
+        self.assert_consumers("final/course-video-mixed.mp4", "brand")
+        self.assert_consumers("audio/mix.json", "brand")
+        self.assert_consumers("final/course-video-captioned.mp4")
+        self.assert_consumers("final/course-video.mp4", "burn_subtitles", "brand")
+        self.paths.lesson.subtitles.render = "burn_in"
+        self.assert_consumers("final/course-video-captioned.mp4", "brand")
+
+    def test_stale_captioned_file_does_not_override_clean_mode(self):
+        self.assert_consumers("final/course-video-captioned.mp4")
+        self.assert_consumers("final/course-video.mp4", "burn_subtitles", "brand")
+
+
 class CheckpointStoreTest(unittest.TestCase):
+    def test_slide_directory_is_verified_and_reused_with_original_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp).resolve()
+            folder = build / "slides"
+            folder.mkdir()
+            manifest = build / "manifest.json"
+            manifest.write_text("{}")
+            page = folder / "1.png"
+            page.write_bytes(b"page")
+            store = CheckpointStore(build, "config")
+            stage = StageOutcome("capture_slides", Status.PASS, outputs=[manifest, folder])
+            store.save(stage, {}, "first")
+            restored, reused, _ = run_stage(stage.name, {}, self.fail, store, resume=True)
+            self.assertTrue(reused)
+            self.assertEqual(restored.outputs, stage.outputs)
+            page.write_bytes(b"edit")
+            self.assertFalse(store.check(stage.name, {})[0])
+            page.unlink()
+            self.assertFalse(store.check(stage.name, {})[0])
+
+    def test_missing_second_output_is_not_silently_dropped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            good = build / "ok.mp4"
+            good.touch()
+            store = CheckpointStore(build, "config")
+            stage = StageOutcome("render:manim", Status.PASS, outputs=[good, build / "missing.mp4"])
+            store.save(stage, {}, "first")
+            self.assertFalse(store.check(stage.name, {})[0])
+
+    def test_interrupted_forced_retry_does_not_reuse_old_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            file = build / "shot.mp4"
+            file.touch()
+            store = CheckpointStore(build, "config")
+            stage = outcome("render:manim", file)
+            store.save(stage, {}, "first")
+            def interrupted():
+                raise RuntimeError("interrupted")
+
+            with self.assertRaises(RuntimeError):
+                run_stage(stage.name, {}, interrupted, store, resume=True, force=True)
+            self.assertFalse(store.check(stage.name, {})[0])
+            self.assertTrue(file.is_file())
+
     def test_pass_checkpoint_is_reused_only_while_inputs_and_outputs_match(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)

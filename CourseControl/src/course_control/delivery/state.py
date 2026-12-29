@@ -8,6 +8,7 @@ from pathlib import Path
 from course_control.direction.planners import resolve_scene
 from course_control.direction.schema import DirectorPlan
 from course_control.content.paths import LessonPaths
+from course_control.platform.atomic import write_json_atomic
 from course_control.delivery.schema import ProductionState, ShotFingerprint, Usage
 
 
@@ -34,6 +35,10 @@ def state_path(build_root: Path) -> Path:
     return build_root / "production" / "state.json"
 
 
+def combined_fingerprint(content: str, narration: str, scene: str | None) -> str:
+    return sha256_text(canonical_json({"content": content, "narration": narration, "scene": scene}))
+
+
 def load_state(path: Path) -> ProductionState | None:
     if not path.is_file():
         return None
@@ -41,12 +46,7 @@ def load_state(path: Path) -> ProductionState | None:
 
 
 def save_state(state: ProductionState, path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(state.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    return path
+    return write_json_atomic(path, state.model_dump(mode="json"))
 
 
 def build_fingerprints(plan: DirectorPlan, paths: LessonPaths, director_dir: Path) -> list[ShotFingerprint]:
@@ -73,15 +73,7 @@ def build_fingerprints(plan: DirectorPlan, paths: LessonPaths, director_dir: Pat
         narration_payload = {sid: narration.get(sid, "") for sid in shot.narration_ids}
         content_hash = sha256_text(canonical_json(content))
         narration_hash = sha256_text(canonical_json(narration_payload))
-        combined = sha256_text(
-            canonical_json(
-                {
-                    "content": content_hash,
-                    "narration": narration_hash,
-                    "scene": scene_hash,
-                }
-            )
-        )
+        combined = combined_fingerprint(content_hash, narration_hash, scene_hash)
         fingerprints.append(
             ShotFingerprint(
                 shot_id=shot.id,

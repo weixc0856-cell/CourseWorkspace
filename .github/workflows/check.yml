@@ -73,6 +73,10 @@ jobs:
           & ./CourseControl/.venv/Scripts/python.exe -m unittest discover -s integrations
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & ./CourseControl/.venv/Scripts/python.exe -m unittest discover -s scripts -p 'test_*review.py'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./CourseControl/.venv/Scripts/python.exe -m unittest discover -s scripts -p 'test_t3_course_guards.py'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./CourseControl/.venv/Scripts/python.exe -m unittest discover -s scripts -p 'test_course_search.py'
 
       - name: Unit tests
         env:

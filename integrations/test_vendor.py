@@ -3,6 +3,31 @@ import unittest
 from pathlib import Path
 
 import vendor
+import style_center
+
+
+class StyleCenterTests(unittest.TestCase):
+    def test_unverified_preview_is_never_embedded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(style_center.preview(root), "")
+            folder = root / f"preview-{style_center.PREVIEW}-fake"
+            folder.mkdir()
+            (folder / "check.mp4").write_bytes(b"not the verified video")
+            self.assertEqual(style_center.preview(root), "")
+
+    def test_wrong_style_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "styles" / "first"
+            folder.mkdir(parents=True)
+            (folder / "style.json").write_text('{"id":"second"}')
+            with self.assertRaisesRegex(ValueError, "Invalid style ID"):
+                style_center.catalogue(Path(tmp))
+
+    def test_incomplete_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "Expected 133"):
+                style_center.catalogue(Path(tmp))
 
 
 class RegistryTests(unittest.TestCase):

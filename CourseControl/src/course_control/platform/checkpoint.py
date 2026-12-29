@@ -15,14 +15,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from course_control.platform.atomic import write_json_atomic
 from course_control.content.contracts import Status
-from course_control.content.paths import LessonPaths
+from course_control.content.paths import LessonPaths, mix_source
 from course_control.rendering.adapters.base import StageOutcome
+from course_control.rendering.branding import BRAND_SPEC_REL, BrandError, check_mix, choose_master
 
 STAGE_ORDER = [
     "capture_slides",
@@ -96,6 +98,34 @@ def sha256_file(path: Path) -> str | None:
         return digest.hexdigest()
     except OSError:
         return None
+
+
+def _output_digest(path: Path) -> str | None:
+    """Include directory members in the proof without changing the stage's output list."""
+    if path.is_file():
+        return sha256_file(path)
+    if not path.is_dir():
+        return None
+    entries = []
+    pending = [path]
+    try:
+        while pending:
+            for child in pending.pop().iterdir():
+                if child.is_symlink() or getattr(child, "is_junction", lambda: False)():
+                    return None
+                if child.is_dir():
+                    pending.append(child)
+                    continue
+                digest = sha256_file(child) if child.is_file() else None
+                if digest is None:
+                    return None
+                entries.append((child.relative_to(path).as_posix(), digest))
+    except OSError:
+        return None
+    if not entries:
+        return None
+    payload = json.dumps(sorted(entries), separators=(",", ":")).encode()
+    return "tree:" + hashlib.sha256(payload).hexdigest()
 
 
 def hash_files(paths: LessonPaths, files) -> dict[str, str]:
@@ -186,16 +216,26 @@ def _shot_files(paths: LessonPaths, engine: str) -> list[Path]:
 def stage_inputs(paths: LessonPaths, stage: str) -> dict[str, str]:
     """Files whose change must invalidate a stage checkpoint."""
     common = _content_files(paths)
+    blocked = None
     files: list[Path] = list(common)
-    subtitle_files: list[Path] = []
-    if paths.lesson.content.subtitles:
-        subtitle_files.append(paths.content_path(paths.lesson.content.subtitles))
-    if stage == "capture_slides":
-        files = list(common)
-    elif stage.startswith("render:"):
+    if stage.startswith("render:"):
         engine = stage.split(":", 1)[1]
         files = list(common) + _shot_files(paths, engine)
+        if engine in {"code_video", "motion_canvas"}:
+            files.append(paths.workspace / "scripts/shared-browser.mjs")
+            override = os.getenv("COURSE_CHROME_EXECUTABLE")
+            browser = Path(override) if override else (
+                Path(os.getenv("AI_ROOT") or Path(paths.workspace.anchor) / "AI")
+                / "cache/browsers/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe"
+            )
+            if override and not browser.is_file():
+                blocked = f"Missing COURSE_CHROME_EXECUTABLE: {override}"
+            files.append(browser)
+        if engine == "motion_canvas":
+            files.append(paths.workspace / "MotionStudio/scripts/render-headless.mjs")
         if engine == "code_video":
+            files.append(paths.workspace / "scripts/render-bound-scene.mjs")
+            files.append(paths.workspace / "CourseControl/src/course_control/rendering/scene_binding.py")
             files.append(
                 paths.engine_home("code_video")
                 / "skills"
@@ -205,33 +245,57 @@ def stage_inputs(paths: LessonPaths, stage: str) -> dict[str, str]:
             )
             files.append(paths.workspace / "CodeVideoStudio" / "vendor" / "three" / "three.module.js")
         files.append(paths.workspace / "config" / "tools.yaml")
-    elif stage == "collect":
-        files = list(common) + subtitle_files + [
-            paths.build_root / "narration" / "narration.meta.json",
-            paths.build_root / "narration" / "narration.wav",
-        ]
+    elif stage in {"collect", "compose"}:
+        root = paths.build_root
+        voice = paths.lesson.narration
+        captions = paths.lesson.subtitles
+        mode = paths.lesson.compose.mode
+        if voice.enabled and voice.source:
+            # Replacing the take need not change the duration or timeline JSON.
+            files.append(paths.narration_path(voice.source))
+        if mode == "recording":
+            base = paths.base_video_path()
+            if base is not None and not base.is_relative_to(root / "slides"):
+                files.append(base)
+        if stage == "collect":
+            if voice.timing == "measured" and mode != "shots":
+                files.append(root / "narration/narration.meta.json")
+            source = paths.subtitles_path()
+            if source is not None:
+                files.append(source)
+            if captions.enabled and captions.mode == "word":
+                files.append(paths.build_path(captions.word_source or "quality/asr-alignment.json"))
+            if captions.enabled and captions.render == "burn_in":
+                files.append(root / "subtitles/bilingual.draft.json")
+        else:
+            files.extend([root / "shots.json", root / "contracts/timeline.spec.json"])
+            if captions.enabled and captions.render == "remotion":
+                files.append(root / "subtitles.srt")
+                if captions.mode == "word":
+                    files.append(root / "subtitles.words.json")
         inputs = hash_files(paths, files)
-        inputs.update(hash_tree(paths, paths.build_root / "animation"))
-        inputs.update(hash_tree(paths, paths.build_root / "slides"))
-        return inputs
-    elif stage == "compose":
-        files = list(common) + subtitle_files + [
-            paths.build_root / "shots.json",
-            paths.build_root / "contracts" / "timeline.spec.json",
-        ]
-        inputs = hash_files(paths, files)
-        inputs.update(hash_tree(paths, paths.build_root / "animation"))
-        inputs.update(hash_tree(paths, paths.build_root / "slides"))
+        inputs.update(hash_tree(paths, root / "animation"))
+        inputs.update(hash_tree(paths, root / "slides"))
+        if mode == "scene":
+            inputs.update(hash_tree(paths, root / "scenes"))
         return inputs
     elif stage == "burn_subtitles":
-        files = list(common) + subtitle_files + [paths.build_root / "final" / "course-video.mp4"]
+        files.extend([paths.build_root / "subtitles.ass", paths.build_root / "final/course-video.mp4"])
     elif stage == "brand":
-        files = list(common) + [
-            paths.build_root / "final" / "course-video.mp4",
-            paths.build_root / "final" / "course-video-mixed.mp4",
-            paths.build_root / "brand" / "plan.json",
-        ]
-    return hash_files(paths, files)
+        try:
+            check_mix(paths)
+        except (BrandError, OSError) as exc:
+            blocked = str(exc)
+        files.append(paths.workspace / BRAND_SPEC_REL)
+        master = choose_master(paths.build_root, source=mix_source(paths))
+        if master:
+            files.append(paths.build_root / "final" / master)
+        if master == "course-video-mixed.mp4":
+            files.extend([mix_source(paths), paths.build_root / "audio/mix.json"])
+    inputs = hash_files(paths, files)
+    if blocked:
+        inputs["!resume_blocked"] = blocked
+    return inputs
 
 
 @dataclass
@@ -286,7 +350,12 @@ class CheckpointStore:
         if not path.is_file():
             return None
         try:
-            return Checkpoint.from_dict(json.loads(path.read_text(encoding="utf-8")))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("schema_version") != 1 or data.get("stage") != stage:
+                return None
+            if not all(isinstance(data.get(key), dict) for key in ("inputs", "outputs")):
+                return None
+            return Checkpoint.from_dict(data)
         except (OSError, ValueError, TypeError):
             return None
 
@@ -295,30 +364,40 @@ class CheckpointStore:
         return candidate if candidate.is_absolute() else (self.build_root / candidate)
 
     def check(self, stage: str, inputs: dict[str, str]) -> tuple[bool, list[str]]:
+        checkpoint, reasons = self.validated(stage, inputs)
+        return checkpoint is not None, reasons
+
+    def validated(self, stage: str, inputs: dict[str, str]) -> tuple[Checkpoint | None, list[str]]:
+        if "!resume_blocked" in inputs:
+            return None, [inputs["!resume_blocked"]]
         checkpoint = self.load(stage)
         if checkpoint is None:
-            return False, ["no checkpoint"]
+            return None, ["no checkpoint"]
         if checkpoint.status != Status.PASS.value:
-            return False, [f"checkpoint status={checkpoint.status}"]
+            return None, [f"checkpoint status={checkpoint.status}"]
         if checkpoint.config_fingerprint != self.fingerprint:
-            return False, ["configuration fingerprint changed"]
+            return None, ["configuration fingerprint changed"]
         if checkpoint.inputs != inputs:
             changed = sorted(
                 key
                 for key in set(checkpoint.inputs) | set(inputs)
                 if checkpoint.inputs.get(key) != inputs.get(key)
             )
-            return False, ["inputs changed: " + ", ".join(changed[:6])]
+            return None, ["inputs changed: " + ", ".join(changed[:6])]
+        if not checkpoint.outputs:
+            return None, ["no recorded outputs"]
+        if stage == "capture_slides" and "slides" not in checkpoint.outputs:
+            return None, ["slide directory not recorded"]
         missing: list[str] = []
         for relative, digest in checkpoint.outputs.items():
             path = self._output_path(relative)
-            if not path.is_file():
+            if not path.exists():
                 missing.append(f"missing output: {relative}")
-            elif sha256_file(path) != digest:
+            elif not digest or _output_digest(path) != digest:
                 missing.append(f"output hash changed: {relative}")
         if missing:
-            return False, missing[:6]
-        return True, []
+            return None, missing[:6]
+        return checkpoint, []
 
     def save(self, outcome: StageOutcome, inputs: dict[str, str], run_id: str) -> Checkpoint:
         outputs: dict[str, str] = {}
@@ -328,9 +407,8 @@ class CheckpointStore:
                 relative = candidate.resolve().relative_to(self.build_root).as_posix()
             except (OSError, ValueError):
                 relative = str(candidate.resolve())
-            digest = sha256_file(candidate)
-            if digest:
-                outputs[relative] = digest
+            # Never silently drop a declared output. Empty digests cannot pass validation.
+            outputs[relative] = _output_digest(candidate) or ""
         checkpoint = Checkpoint(
             stage=outcome.name,
             status=outcome.status.value,
@@ -355,16 +433,13 @@ class CheckpointStore:
                 self.invalidate(name)
 
 
-def resumed_outcome(checkpoint: Checkpoint) -> StageOutcome:
-    outputs = []
-    for relative in checkpoint.outputs:
-        path = Path(relative)
-        outputs.append(path if path.is_absolute() else path)
+def resumed_outcome(checkpoint: Checkpoint, build_root: Path) -> StageOutcome:
+    outputs = [build_root / relative for relative in checkpoint.outputs]
     return StageOutcome(
         checkpoint.stage,
         Status.PASS,
         outputs=outputs,
-        warnings=[f"resumed from checkpoint {checkpoint.run_id}: {checkpoint.stage}"],
+        warnings=[*checkpoint.warnings, f"resumed from checkpoint {checkpoint.run_id}: {checkpoint.stage}"],
         reason="resumed_from_checkpoint",
     )
 
@@ -386,11 +461,10 @@ def run_stage(
     """
     reasons: list[str] = []
     if resume and not force:
-        valid, reasons = store.check(name, inputs)
-        if valid:
-            checkpoint = store.load(name)
-            assert checkpoint is not None
-            return resumed_outcome(checkpoint), True, []
+        checkpoint, reasons = store.validated(name, inputs)
+        if checkpoint is not None:
+            return resumed_outcome(checkpoint, store.build_root), True, []
+    store.invalidate(name)
     outcome = action()
     if outcome.status == Status.PASS:
         store.save(outcome, inputs, run_id)

@@ -24,7 +24,10 @@ from ai_runtime import (
     route_model,
 )
 
-from .config import WorkflowConfig
+import yaml
+from ai_runtime.locks import default_gpu_lock_path
+
+from .config import PROJECT_ROOT, WorkflowConfig
 
 __all__ = [
     "ServerBusy",
@@ -39,16 +42,40 @@ __all__ = [
 ]
 
 
+def _gpu_path() -> Path | None:
+    override = default_gpu_lock_path()
+    if override is not None:
+        return override
+    workspace = PROJECT_ROOT.parent
+    local = workspace / "config" / "local-paths.yaml"
+    if not local.is_file():
+        return None
+    raw = (yaml.safe_load(local.read_text(encoding="utf-8")) or {}).get("gpu_lock")
+    return (workspace / Path(raw).expanduser()).resolve() if raw else None
+
+
+@contextmanager
+def _local_locks(config, model_key, args):
+    """Only local GPU routes need both the shared GPU and the 8080 service lock."""
+    runtime = config.runtime
+    options = dict(task_id=f"modeling:{model_key}", timeout_s=runtime.lock_timeout_s)
+    service = FileLock(runtime.lock_path_resolved, stale_after_s=runtime.stale_after_s, **options)
+    layers = next((args[i + 1] for i in reversed(range(len(args) - 1))
+                   if args[i] in ("-ngl", "--gpu-layers", "--n-gpu-layers")), None)
+    gpu = _gpu_path() if layers != "0" and (layers or "Vulkan0" in args) else None
+    if gpu is None or gpu == service.path:
+        with service:
+            yield
+        return
+    with FileLock(gpu, stale_after_s=12 * 3600, **options), service:
+        yield
+
+
 def managed_server(config: WorkflowConfig, model_key: str, log_path: Path):
     """Ensure ``model_key`` is served on 8080 while holding the machine lock."""
     model: ModelSpec = config.model_spec(model_key)
     server: ServerConfig = config.server_config()
-    lock = FileLock(
-        config.runtime.lock_path_resolved,
-        task_id=f"modeling:{model_key}",
-        timeout_s=config.runtime.lock_timeout_s,
-        stale_after_s=config.runtime.stale_after_s,
-    )
+    lock = _local_locks(config, model_key, model.args)
     return model_service(server, model, lock, Path(log_path))
 
 
@@ -96,12 +123,7 @@ def managed_model(config: WorkflowConfig, model_key: str, log_path: Path, *, vis
         )
     model: ModelSpec = config.model_spec(model_key)
     server: ServerConfig = config.server_config()
-    lock = FileLock(
-        config.runtime.lock_path_resolved,
-        task_id=f"modeling:{model_key}",
-        timeout_s=config.runtime.lock_timeout_s,
-        stale_after_s=config.runtime.stale_after_s,
-    )
+    lock = _local_locks(config, model_key, model.args)
     return route_model(
         server,
         model,
